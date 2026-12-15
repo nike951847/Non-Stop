@@ -123,6 +123,12 @@ textarea{width:100%;border:2px solid var(--line);border-radius:12px;background:v
 .ex summary{cursor:pointer;font-weight:700;padding:10px 0;min-height:44px;display:flex;align-items:center}
 .ext{white-space:pre-wrap;line-height:1.85;padding-bottom:14px;font-size:16px}
 .wgrid .ex,.reader .ex{margin-top:0}
+.fig{margin:12px 0 4px;white-space:normal}
+.fig .svgbox{display:block;cursor:zoom-in;border:2px solid var(--line);border-radius:12px;padding:10px}
+.fig .svgbox:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.fig figcaption{margin-top:6px}
+.ov{position:fixed;inset:0;z-index:20;background:var(--bg);padding:56px max(16px,3vw) 16px;overflow:auto}
+.ov #ovx{position:fixed;top:10px;right:max(16px,3vw)}
 .raw{margin-top:10px}
 .raw summary{cursor:pointer;color:var(--mute);min-height:44px;display:flex;align-items:center}
 .raw .text{font-size:15px;line-height:1.75;padding:14px}
@@ -222,11 +228,36 @@ async function pageImages(i){
   const out=(await Promise.all(ps.map(pageBlob))).filter(Boolean);
   return out.length?out:null;
 }
+/* JSON replies are parsed here, not by AI.json: LaTeX inside JSON strings ($\alpha$, $\frac{a}{b}$)
+   either breaks the parse or silently turns into control characters (\b, \f, \t, \n). */
+const JSON_NOTE='\n\n輸出格式:只輸出一個 JSON 物件,不要用 Markdown 程式碼區塊,前後不要加任何文字。字串裡的 LaTeX 反斜線要寫兩次,例如 "$\\\\alpha$"。';
+function parseLoose(t){
+  t=String(t||'');
+  const a=t.indexOf('{'),z=t.lastIndexOf('}');
+  if(a<0||z<a)throw{code:'invalid_json'};
+  t=t.slice(a,z+1);
+  let o='',inStr=false;
+  for(let k=0;k<t.length;k++){
+    const ch=t[k];
+    if(ch==='"'){inStr=!inStr;o+=ch;continue}
+    if(inStr&&ch==='\n'){o+='\\n';continue}
+    if(inStr&&ch==='\r')continue;
+    if(inStr&&ch==='\t'){o+='\\t';continue}
+    if(ch!=='\\'){o+=ch;continue}
+    const n=t[k+1]??'',rest=t.slice(k+1);
+    if(n==='\\'){o+='\\\\';k++;continue}
+    if(/^[A-Za-z]{2}/.test(rest)&&!/^u[0-9a-fA-F]{4}/.test(rest)){o+='\\\\';continue}
+    if(!/["\/bfnrtu]/.test(n)){o+='\\\\';continue}
+    o+=ch+n;k++;
+  }
+  try{return JSON.parse(o)}catch{throw{code:'invalid_json'}}
+}
 async function askJSON(i,prompt,opts){
   const imgs=await pageImages(i);
-  if(!imgs)return AI.json(prompt,opts);
-  try{return await AI.json(prompt+IMG_NOTE,{...opts,images:imgs})}
-  catch(e){if(e?.code==='images_unavailable'||e?.code==='image_rejected'){IMG=null;toast('圖片傳不過去,這次只用文字。');return AI.json(prompt,opts)}throw e}
+  const go=async(p,o)=>parseLoose((await AI(p+JSON_NOTE,o)).text);
+  if(!imgs)return go(prompt,opts);
+  try{return await go(prompt+IMG_NOTE,{...opts,images:imgs})}
+  catch(e){if(e?.code==='images_unavailable'||e?.code==='image_rejected'){IMG=null;toast('圖片傳不過去,這次只用文字。');return go(prompt,opts)}throw e}
 }
 const NOTEXT='(這頁沒有可擷取的文字,內容全部在附上的頁面圖片裡)';
 
@@ -372,7 +403,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 async function grade(i,q,a,left,signal){
   if(!a.trim())return{score:0,accuracy:0,coverage:0,own_words:0,feedback:'這一輪沒有留下任何文字。下一次先寫一句最粗略的版本,再慢慢補。',gap:'',follow_up:left>0?'換個方式:先只用一句話說,這段到底在講什麼?':''};
   if(!AI)throw{code:'not_granted'};
-  const r=await askJSON(i,gPrompt(i,q,a,left),{signal,cache:false,...OPUS,effort:'medium'});
+  const r=await askJSON(i,gPrompt(i,q,a,left),{signal,cache:false,...OPUS,effort:'low'});
   if(!r||!Number.isFinite(+r.score))throw{code:'invalid_json'};
   const n=(v,m)=>v==null||!Number.isFinite(+v)?null:clamp(Math.round(+v),0,m);
   return{score:n(r.score,100),accuracy:n(r.accuracy,10),coverage:n(r.coverage,10),own_words:n(r.own_words,10),feedback:String(r.feedback||''),gap:String(r.gap||''),follow_up:left>0?String(r.follow_up||''):''};
@@ -775,7 +806,15 @@ ${STE}
 重點:這段在講什麼,1 句。
 關鍵:最多 3 點,每點一句(術語定義、關鍵步驟,或圖表在呈現什麼)。
 例子:只有演算法、公式或流程才寫,拿一個很小的例子走過,最多 4 步。
-全部不超過 150 字;有例子時不超過 220 字。只寫解釋,不要開場白和結語。如果有附上頁面圖片,同一頁可能也有前後段的內容,只解釋和本段有關的部分。
+全部不超過 150 字;有例子時不超過 220 字。只寫解釋,不要開場白和結語。
+圖解:只在本段有演算法步驟、流程、結構或階層、網路或圖(節點和邊)、矩陣,或逐步追蹤變數時才畫,而且圖要能幫助理解。純概念、定義,或附上的頁面圖片已經有同樣的圖時,不要畫,也不要寫這個標籤。
+要畫時,在文字最後另起一行寫「圖解:」,下一行直接輸出一個 <svg>…</svg>(不要用 Markdown 程式碼區塊包起來),之後不再寫任何字。畫圖規則:
+- 根元素寫 xmlns="http://www.w3.org/2000/svg" 和 viewBox,寬 480 到 640。不寫 width 和 height。
+- 只用 g、defs、marker、rect、circle、ellipse、line、polyline、polygon、path、text、tspan。不用 style、class、script、foreignObject、image、連結、動畫、濾鏡。屬性直接寫在元素上(fill、stroke、stroke-width、font-size 等)。
+- 顏色:文字和線條用 currentColor。不畫背景,不用白色或黑色。需要區分時最多用 3 個強調色:#e5321b、#2f7fd8、#2a9d6a。淡色填滿加 fill-opacity="0.15"。
+- 文字用繁體中文,font-size 至少 13,標籤直接寫在圖上,不用圖例。不用 LaTeX;下標寫成 x1,或用 tspan。
+- 圖要簡單:最多 12 個節點或方塊,元素不重疊,所有文字都在 viewBox 內。
+- 圖解不算在字數限制內。如果有附上頁面圖片,同一頁可能也有前後段的內容,只解釋和本段有關的部分。
 
 ${prev?'前面段落:\n'+prev+'\n\n':''}本段原文:
 """
@@ -788,7 +827,70 @@ function showEx(i){
   const e=S.expl?.[i];
   if(e?.err&&!e.text){el.innerHTML='<p class="small" id="exe"></p><button id="exr">重試</button>';$('#exe').textContent=e.err;$('#exr').onclick=()=>{delete S.expl[i];ensureExpl(i)};return}
   if(S.res[i]?.skip){el.textContent='這段不出題,也不解釋。';return}
-  el.textContent=e?.text||'Claude 正在寫這段的解釋…';math(el);
+  const p=splitSvg(e?.text||'');
+  el.textContent=p.text||(p.svg||p.pending?'':'Claude 正在寫這段的解釋…');
+  if(p.svg||p.pending){
+    const f=document.createElement('figure');f.className='fig';el.append(f);
+    if(p.svg)drawFig(f,p.svg);
+    else f.innerHTML=ep[i]?'<figcaption class="small"><span class="waitdot"></span>圖解繪製中…</figcaption>':'<figcaption class="small">圖解沒有畫完。</figcaption>';
+  }
+  if(p.after)el.append(document.createTextNode('\n'+p.after));
+  math(el);
+}
+/* ---------- SVG diagrams inside explanations ---------- */
+function splitSvg(t){
+  const a=t.search(/<svg[\s>]/i);
+  if(a<0)return{text:t};
+  const text=t.slice(0,a).replace(/```[a-z]*\s*$/i,'').replace(/\s*圖解[::]?\s*$/,'').trimEnd();
+  const b=t.indexOf('</svg>',a);
+  if(b<0)return{text,pending:true};
+  return{text,svg:t.slice(a,b+6),after:t.slice(b+6).replace(/^\s*```/,'').trim()};
+}
+const stripSvg=t=>{const p=splitSvg(t||'');return p.svg||p.pending?p.text+'\n\n(附圖解)'+(p.after?'\n'+p.after:''):t};
+const PUR='https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.6/purify.min.js';
+const svgCache=new Map();
+const SVGCSS='<style>:host{display:block;color:var(--ink)}svg{display:block;width:100%;height:auto;max-height:60vh;overflow:visible;font-family:"Noto Sans TC",system-ui,sans-serif}:host(.big) svg{max-height:none;max-width:1100px;min-width:600px;margin:0 auto}text:not([fill]),path:not([fill]),polygon:not([fill]),rect:not([fill]),circle:not([fill]),ellipse:not([fill]){fill:currentColor}</style>';
+async function cleanSvg(raw){
+  if(svgCache.has(raw))return svgCache.get(raw);
+  await loadScript(PUR);
+  const out=window.DOMPurify.sanitize(raw,{USE_PROFILES:{svg:true},FORBID_TAGS:['style','foreignObject','image','a','use','script','animate','set','animateMotion','animateTransform','filter','feImage'],FORBID_ATTR:['style','href','xlink:href','class']});
+  const t=document.createElement('template');t.innerHTML=out;
+  const svg=t.content.querySelector('svg');
+  let html='';
+  if(svg){
+    const BLACK=new Set(['black','#000','#000000']),WHITE=new Set(['white','#fff','#ffffff']);
+    [svg,...svg.querySelectorAll('*')].forEach(n=>{for(const k of ['fill','stroke']){
+      const v=(n.getAttribute(k)||'').trim().toLowerCase();
+      if(BLACK.has(v))n.setAttribute(k,'currentColor');
+      else if(WHITE.has(v)){n.removeAttribute(k);n.style[k]='var(--bg)'}
+    }});
+    const w=parseFloat(svg.getAttribute('width')),h=parseFloat(svg.getAttribute('height'));
+    if(!svg.getAttribute('viewBox')&&w>0&&h>0)svg.setAttribute('viewBox',`0 0 ${w} ${h}`);
+    svg.removeAttribute('width');svg.removeAttribute('height');
+    svg.setAttribute('role','img');svg.setAttribute('aria-label','Claude 繪製的示意圖');
+    html=svg.outerHTML;
+  }
+  svgCache.set(raw,html);return html;
+}
+function mountSvg(box,html){(box.shadowRoot||box.attachShadow({mode:'open'})).innerHTML=SVGCSS+html}
+function drawFig(f,raw){
+  const fail=m=>{if(f.isConnected)f.innerHTML=`<figcaption class="small">${m}</figcaption>`};
+  cleanSvg(raw).then(html=>{
+    if(!f.isConnected)return;
+    if(!html)return fail('圖解格式有誤,略過。');
+    f.innerHTML='<div class="svgbox" role="button" tabindex="0" aria-label="放大圖解"></div><figcaption class="small">Claude 繪製的示意圖,以原文為準・點圖放大</figcaption>';
+    const box=f.firstChild;mountSvg(box,html);
+    box.onclick=()=>bigSvg(html);
+    box.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();bigSvg(html)}};
+  },()=>fail('圖解無法顯示:安全檢查元件載入失敗。'));
+}
+function bigSvg(html){
+  $('.ov')?.remove();
+  const o=document.createElement('div');o.className='ov';o.setAttribute('role','dialog');o.setAttribute('aria-label','圖解放大');
+  o.innerHTML='<button class="ink" id="ovx">關閉</button><div class="svgbox big"></div>';
+  mountSvg(o.querySelector('.svgbox'),html);
+  o.onclick=e=>{if(e.target===o||e.target.id==='ovx')o.remove()};
+  document.body.append(o);$('#ovx').focus();
 }
 function ensureExpl(i){
   if(!S.explain||i>=S.chunks.length||ep[i]||S.expl?.[i])return;
@@ -797,7 +899,7 @@ function ensureExpl(i){
     const rec=(S.expl||(S.expl={}))[i]={text:''};
     showEx(i);
     const ctl=exCtl[i]=new AbortController();
-    try{const r=await askText(i,explPrompt(i),{...OPUS,signal:ctl.signal,onText:({text})=>{rec.text=text;showEx(i)}});rec.text=r.text}
+    try{const r=await askText(i,explPrompt(i),{...OPUS,effort:'high',signal:ctl.signal,onText:({text})=>{rec.text=text;showEx(i)}});rec.text=r.text}
     catch(e){if(e?.code==='cancelled'){if(S.expl?.[i]===rec)delete S.expl[i]}else{noteDead(e);if(e?.text)rec.text=e.text;else rec.err=errText(e)}}
     finally{delete ep[i];delete exCtl[i];save();showEx(i);if(i===S.idx&&!S.res[i]?.skip)ensureExpl(i+1)}
   })();
@@ -899,7 +1001,7 @@ function goDone(){
    </div></div>`;
   mathAll();
   $('#cp').onclick=async()=>{
-    const md=`# ${S.title||'閱讀筆記'}\n深度:${D().name}・理解 ${avg}・專注 ${focus}\n\n`+S.res.map((r,k)=>r?.rounds?.length?`## 第 ${k+1} 段(${chunkScore(r)} 分)\n`+r.rounds.map(x=>`**Q:** ${x.q}\n\n${x.a||'(空白)'}\n\n> ${x.feedback}${x.gap?'\n> 缺口:'+x.gap:''}${x.appeal?`\n> 申訴:${x.appeal.reason}\n> 回覆:${x.appeal.reply}`:''}`).join('\n\n')+`\n\n要點:\n${(r.points||[]).map(p=>'- '+p).join('\n')}\n`+(S.expl?.[k]?.text?`\n**Claude 的解釋:**\n\n${S.expl[k].text}\n`:'')+(S.chat?.[k]||[]).filter(m=>m.a).map(m=>`\n**問 Claude:** ${m.q}\n\n${m.a}\n`).join(''):'').join('\n');
+    const md=`# ${S.title||'閱讀筆記'}\n深度:${D().name}・理解 ${avg}・專注 ${focus}\n\n`+S.res.map((r,k)=>r?.rounds?.length?`## 第 ${k+1} 段(${chunkScore(r)} 分)\n`+r.rounds.map(x=>`**Q:** ${x.q}\n\n${x.a||'(空白)'}\n\n> ${x.feedback}${x.gap?'\n> 缺口:'+x.gap:''}${x.appeal?`\n> 申訴:${x.appeal.reason}\n> 回覆:${x.appeal.reply}`:''}`).join('\n\n')+`\n\n要點:\n${(r.points||[]).map(p=>'- '+p).join('\n')}\n`+(S.expl?.[k]?.text?`\n**Claude 的解釋:**\n\n${stripSvg(S.expl[k].text)}\n`:'')+(S.chat?.[k]||[]).filter(m=>m.a).map(m=>`\n**問 Claude:** ${m.q}\n\n${m.a}\n`).join(''):'').join('\n');
     try{await navigator.clipboard.writeText(md);toast('已複製成 Markdown')}
     catch{$('#cpo').innerHTML='<textarea id="copyout" readonly></textarea>';$('#copyout').value=md;$('#copyout').select();toast('請從下方框框手動複製')}
   };
@@ -939,6 +1041,8 @@ function tick(){
 setInterval(tick,100);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&['read','write'].includes(S.phase)){S.away++;save()}});
 document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&$('.ov')){$('.ov').remove();return}
+  if($('.ov'))return;
   if(e.key!=='Enter'||e.isComposing||['TEXTAREA','BUTTON','INPUT'].includes(e.target.tagName))return;
   if(S.phase==='read'){e.preventDefault();endRead()}
   else if(S.phase==='fb'){e.preventDefault();$('#nx')?.click()}
