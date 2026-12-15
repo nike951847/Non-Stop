@@ -123,11 +123,11 @@ textarea{width:100%;border:2px solid var(--line);border-radius:12px;background:v
 .ex summary{cursor:pointer;font-weight:700;padding:10px 0;min-height:44px;display:flex;align-items:center}
 .ext{white-space:pre-wrap;line-height:1.85;padding-bottom:14px;font-size:16px}
 .wgrid .ex,.reader .ex{margin-top:0}
-.fig{margin:12px 0 4px;white-space:normal}
+.fig{margin:12px 0 4px;white-space:normal;contain:paint;overflow:auto}
 .fig .svgbox{display:block;cursor:zoom-in;border:2px solid var(--line);border-radius:12px;padding:10px}
 .fig .svgbox:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 .fig figcaption{margin-top:6px}
-.ov{position:fixed;inset:0;z-index:20;background:var(--bg);padding:56px max(16px,3vw) 16px;overflow:auto}
+.ov{position:fixed;inset:0;z-index:20;contain:paint;background:var(--bg);padding:56px max(16px,3vw) 16px;overflow:auto}
 .ov #ovx{position:fixed;top:10px;right:max(16px,3vw)}
 .raw{margin-top:10px}
 .raw summary{cursor:pointer;color:var(--mute);min-height:44px;display:flex;align-items:center}
@@ -157,7 +157,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const now=()=>performance.now();
 const KEY='feynman-read-v1';
-const READ=30, GRACE=8;
+const READ=30, GRACE=8, VGRACE=15;
 const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
 const PDFW='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const JSZ='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
@@ -178,14 +178,14 @@ const SAMPLE=`多數學生複習時會重讀課本或畫重點,因為讀第二�
 
 不過,難度必須在可以克服的範圍內。如果材料完全沒讀懂,硬要回想只會帶來挫折與錯誤的記憶。所以實務上常搭配回饋:回想之後對照原文,找出遺漏或誤解,再試一次。費曼學習法的流程——讀、用自己的話解釋、找出卡住的地方、回頭補齊——本質上就是「檢索加回饋」的循環。`;
 
-const blank=()=>({phase:'setup',depth:'normal',title:'',text:'',file:null,blocks:null,perPage:false,chunks:[],idx:0,res:[],wipes:0,lapses:0,away:0,spent:0,chat:{},expl:{},explain:true,...prefs()});
+const blank=()=>({phase:'setup',depth:'normal',title:'',text:'',file:null,blocks:null,perPage:false,chunks:[],idx:0,res:[],wipes:0,lapses:0,away:0,spent:0,chat:{},expl:{},explain:true,voice:false,...prefs()});
 let S=blank();
 let PDF=null, T=null, W=null, qp={}, gradeCtl=null, quitArm=0;
 const D=()=>DEPTH[S.depth];
 
 /* ---------- storage ---------- */
-function prefs(){try{const o=JSON.parse(localStorage.getItem('feynman-read-prefs')||'{}');return{...(DEPTH[o.depth]?{depth:o.depth}:{}),...(typeof o.explain==='boolean'?{explain:o.explain}:{})}}catch{return{}}}
-function savePrefs(){try{localStorage.setItem('feynman-read-prefs',JSON.stringify({depth:S.depth,explain:S.explain}))}catch{}}
+function prefs(){try{const o=JSON.parse(localStorage.getItem('feynman-read-prefs')||'{}');return{...(DEPTH[o.depth]?{depth:o.depth}:{}),...(typeof o.explain==='boolean'?{explain:o.explain}:{}),...(typeof o.voice==='boolean'?{voice:o.voice}:{})}}catch{return{}}}
+function savePrefs(){try{localStorage.setItem('feynman-read-prefs',JSON.stringify({depth:S.depth,explain:S.explain,voice:S.voice}))}catch{}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
 function loadSaved(){try{const o=JSON.parse(localStorage.getItem(KEY)||'null');return o&&o.chunks?.length&&!['setup','done'].includes(o.phase)?o:null}catch{return null}}
 
@@ -228,6 +228,48 @@ async function pageImages(i){
   const out=(await Promise.all(ps.map(pageBlob))).filter(Boolean);
   return out.length?out:null;
 }
+/* ---------- voice mode: system dictation + 簡→繁 + term correction ---------- */
+const CCURL='https://cdn.jsdelivr.net/npm/opencc-js@1.4.2/dist/umd/cn2t.js';
+let CC=null,ccP=null;
+function loadCC(){
+  if(!ccP)ccP=loadScript(CCURL).then(()=>{CC=window.OpenCC.Converter({from:'cn',to:'twp'})}).catch(e=>{ccP=null;throw e});
+  return ccP;
+}
+async function toTW(t){try{await loadCC();return CC(t)}catch{return t}}
+function ccLive(ta){
+  if(!S.voice||!CC||!ta.isConnected)return;
+  const v=ta.value,n=CC(v);if(n===v)return;
+  const back=v.length-ta.selectionEnd;
+  ta.value=n;const p=Math.max(0,n.length-back);ta.setSelectionRange(p,p);
+}
+async function fixVoice(i,q,a,signal){
+  if(!AI)throw{code:'not_granted'};
+  const c=S.chunks[i],r=S.res[i];
+  const p=`你是語音辨識的校對員。學習者用語音口述回答問題。辨識結果可能有聽錯的字、同音字、術語錯誤、英文術語被拆開或寫成中文音譯、缺標點,也可能混入簡體字。
+你的工作是只修正辨識錯誤,還原學習者原本說的話:
+- 對照下面的原文和要點,把聽錯的術語、縮寫、人名、方法名稱改成原文的寫法。例如「T N S」「踢恩欸斯」改成「TNS」。
+- 修正明顯的同音錯字,補上標點。
+- 全部用繁體中文(台灣用語)。英文術語照原文。
+- 不補充內容,不修正觀念錯誤,不改寫句子,不刪掉學習者說的內容。學習者說錯的地方,保持說錯。
+- 可以刪掉語助詞(例如「嗯」「那個」「就是說」)。
+只輸出校正後的文字,不要任何說明。
+
+問題:${q}
+本段要點:${(r?.points||[]).join(';')}
+本段原文:
+"""
+${c.t.slice(0,4000)||NOTEXT}
+"""
+辨識結果:
+"""
+${a}
+"""`;
+  const res=await AI(p,{modelTier:'quick',cache:false,signal});
+  const t=String(res?.text||'').trim().replace(/^```[a-z]*\s*|\s*```$/gi,'').replace(/^"""\s*|\s*"""$/g,'').trim();
+  if(!t||t.length>a.length*1.6+40||t.length<a.length*0.5)return a;
+  return toTW(t);
+}
+
 /* JSON replies are parsed here, not by AI.json: LaTeX inside JSON strings ($\alpha$, $\frac{a}{b}$)
    either breaks the parse or silently turns into control characters (\b, \f, \t, \n). */
 const JSON_NOTE='\n\n輸出格式:只輸出一個 JSON 物件,不要用 Markdown 程式碼區塊,前後不要加任何文字。字串裡的 LaTeX 反斜線要寫兩次,例如 "$\\\\alpha$"。';
@@ -353,13 +395,13 @@ ${prev?'前面段落已經問過的題目與要點:\n'+prev+'\n\n':''}本段原�
 ${c.t.slice(0,6000)||NOTEXT}
 """`;
 }
-function gPrompt(i,q,a,left){
+function gPrompt(i,q,a,left,voice){
   const d=D(),c=S.chunks[i],r=S.res[i],prev=earlier(i,true);
   const hist=r.rounds.map((x,k)=>`問${k+1}:${x.q}\n答${k+1}:${x.a||'(空白)'}\n(得分 ${x.score})`).join('\n\n');
   const fuRule=left>0
     ?`若 score < ${d.thresh},針對最關鍵的缺口提出「一個」費曼式追問(例如:為什麼會這樣?如果拿掉某條件會怎樣?舉個例子?用一個生活類比說明?),一到兩句,不要直接透露答案,也不要追問學習者已經答過的點;否則 follow_up 為空字串。`
     :'follow_up 一律為空字串。';
-  return `你是費曼學習法的家教,要批改學習者「用自己的話」寫的解釋。學習者是開卷作答(原文和頁面圖看得到),在限時壓力下打字(一停筆文字就會被清空),所以不要因錯字、口語或句子不完整扣分,只評理解。照抄或只改幾個字的原文不算理解:own_words 給低分,score 不超過 60。
+  return `你是費曼學習法的家教,要批改學習者「用自己的話」寫的解釋。學習者是開卷作答(原文和頁面圖看得到),在限時壓力下打字(一停筆文字就會被清空),所以不要因錯字、口語或句子不完整扣分,只評理解。${voice?'這輪回答是語音輸入,已經自動校正過,但仍可能有聽錯的字:同音字、術語寫法、語助詞和斷句都不扣分,只要讀得出意思就算數。':''}照抄或只改幾個字的原文不算理解:own_words 給低分,score 不超過 60。
 閱讀深度:${d.name}。評分標準:${d.rubric}。
 
 本段原文:
@@ -400,10 +442,10 @@ function ensureQuestion(i){
   return qp[i];
 }
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-async function grade(i,q,a,left,signal){
+async function grade(i,q,a,left,signal,voice){
   if(!a.trim())return{score:0,accuracy:0,coverage:0,own_words:0,feedback:'這一輪沒有留下任何文字。下一次先寫一句最粗略的版本,再慢慢補。',gap:'',follow_up:left>0?'換個方式:先只用一句話說,這段到底在講什麼?':''};
   if(!AI)throw{code:'not_granted'};
-  const r=await askJSON(i,gPrompt(i,q,a,left),{signal,cache:false,...OPUS,effort:'low'});
+  const r=await askJSON(i,gPrompt(i,q,a,left,voice),{signal,cache:false,...OPUS,effort:'low'});
   if(!r||!Number.isFinite(+r.score))throw{code:'invalid_json'};
   const n=(v,m)=>v==null||!Number.isFinite(+v)?null:clamp(Math.round(+v),0,m);
   return{score:n(r.score,100),accuracy:n(r.accuracy,10),coverage:n(r.coverage,10),own_words:n(r.own_words,10),feedback:String(r.feedback||''),gap:String(r.gap||''),follow_up:left>0?String(r.follow_up||''):''};
@@ -426,7 +468,7 @@ function renderSetup(){
   const saved=loadSaved();
   $('#main').innerHTML=`<div class="wrap narrow">
   <h1>讀完就闔上,<span class="mark">講給自己聽</span></h1>
-  <p class="lede">每段先讀 ${READ} 秒,再看著原文、用自己的話回答 Claude 的問題;看不懂可以隨時問 Claude。打字不能停,停 ${GRACE} 秒文字就清空。只能往前,不能跳段。</p>
+  <p class="lede">每段先讀 ${READ} 秒,再看著原文、用自己的話回答 Claude 的問題;看不懂可以隨時問 Claude。打字不能停,停 ${GRACE} 秒文字就清空(語音模式 ${VGRACE} 秒)。只能往前,不能跳段。</p>
   ${saved?`<div class="file"><b>上次讀到:${esc(saved.title||'未命名')}・第 ${saved.idx+1}/${saved.chunks.length} 段</b>${saved.file?.kind==='pdf'?`<button id="resume" class="ink">繼續</button><button id="repdf">重新選 PDF 繼續</button><input id="fi2" type="file" accept=".pdf,application/pdf" hidden>`:'<button id="resume" class="ink">繼續</button>'}<button id="drop" class="ghost">捨棄</button></div>`:''}
   ${S.file?`<div class="file"><b>${esc(S.file.name)}</b><span class="small">${esc(S.file.info)}</span><button id="rmfile" class="ghost">移除</button></div>`
    :`<textarea id="src" spellcheck="false" placeholder="貼上論文內文,或把 PDF/PPTX 拖進來。段落之間空一行。">${esc(S.text)}</textarea>`}
@@ -434,6 +476,7 @@ function renderSetup(){
   <div class="seg" role="radiogroup" aria-label="閱讀深度">${Object.entries(DEPTH).map(([k,d])=>`<button role="radio" data-k="${k}" aria-checked="${S.depth===k}">${d.name}</button>`).join('')}</div>
   <p class="small" id="dds">${D().ds}</p>
   <label class="row chk"><input id="exo" type="checkbox" ${S.explain?'checked':''}> 每段附上 Claude 的解釋(Opus,中文簡明寫法)</label>
+  <label class="row chk"><input id="vo0" type="checkbox" ${S.voice?'checked':''}> 語音模式:用系統聽寫回答,自動轉繁體並校正術語</label>
   <div class="row" style="margin-top:18px"><button id="start" class="go">開始閱讀</button><span id="est"></span></div>
   <p class="status" id="st"></p>
   </div>`;
@@ -441,6 +484,7 @@ function renderSetup(){
   on('#src','input',e=>{S.text=e.target.value;updEst()});
   document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{S.depth=b.dataset.k;document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-checked',x===b));$('#dds').textContent=D().ds;savePrefs();updEst()});
   on('#exo','change',e=>{S.explain=e.target.checked;savePrefs()});
+  on('#vo0','change',e=>{S.voice=e.target.checked;savePrefs();if(S.voice)loadCC().catch(()=>{})});
   on('#pick','click',()=>$('#fi').click());
   on('#fi','change',e=>e.target.files[0]&&loadFile(e.target.files[0]));
   on('#demo','click',()=>{S.text=SAMPLE;S.title='範例:檢索練習與長期記憶';$('#src').value=SAMPLE;updEst()});
@@ -638,12 +682,13 @@ function goWrite(){
    <p class="q wq"><small>${k===0?`第 ${S.idx+1} 段・用自己的話解釋`:`追問 ${k} / ${d.fu}`}</small><span id="qq"></span></p>
    ${srcHTML(c)}
    <section class="ww">
-    <div class="pad" id="pad"><textarea id="ans" spellcheck="false" placeholder="直接開始打,不要停。可以看原文,但要用自己的話。" aria-label="你的回答"></textarea></div>
+    <div class="pad" id="pad"><textarea id="ans" spellcheck="false" aria-label="你的回答"></textarea></div>
     <div class="meters">
      <span class="num" id="tl"></span><div class="mt time"><i id="tm"></i></div>
      <span class="num" id="il" style="font-size:18px"></span><div class="mt"><i id="im"></i></div>
     </div>
     <div class="row" style="margin-top:16px"><button id="sub" class="ink" disabled>我說完了</button><span class="small">過半時間後才能提早交;看原文時捲動或點一下也算在動</span></div>
+    <label class="row chk" style="flex-wrap:nowrap"><input id="vo" type="checkbox" ${S.voice?'checked':''}><span>語音模式・停 ${VGRACE} 秒才清空</span></label>
    </section>
   </div></div>`;
   fillSrc(c);showEx(S.idx);
@@ -653,6 +698,11 @@ function goWrite(){
   const bump=()=>{if(W)W.last=now()};
   ['input','keydown','compositionstart','compositionupdate','compositionend'].forEach(ev=>ta.addEventListener(ev,bump));
   ta.addEventListener('paste',e=>{e.preventDefault();toast('不能貼上,請用自己的話打。')});
+  const ph=()=>{ta.placeholder=S.voice?'語音模式:用系統聽寫說出來。Mac 連按兩下 fn,Windows 按 Win+H,手機按鍵盤上的麥克風。語言設成中文(台灣)。':'直接開始打,不要停。可以看原文,但要用自己的話。'};ph();
+  let ccT;const ccSoon=()=>{clearTimeout(ccT);if(S.voice)ccT=setTimeout(()=>ccLive(ta),900)};
+  ta.addEventListener('input',e=>{if(!e.isComposing)ccSoon()});ta.addEventListener('compositionend',ccSoon);
+  $('#vo').onchange=e=>{S.voice=e.target.checked;savePrefs();ph();if(S.voice)loadCC().then(()=>ccLive(ta),()=>{});ta.focus()};
+  if(S.voice)loadCC().catch(()=>{});
   ta.addEventListener('drop',e=>e.preventDefault());
   const src=$('.wgrid .src');['scroll','pointerdown','touchmove','wheel'].forEach(ev=>src.addEventListener(ev,bump,{passive:true}));
   $('#main').addEventListener('scroll',bump,{passive:true});
@@ -664,9 +714,9 @@ function submit(){
   if(!W)return;
   const a=$('#ans').value.trim();S.spent+=Math.min(now()-W.t0,W.dur);const q=W.q;W=null;T=null;
   document.documentElement.style.setProperty('--d','0');
-  goGrade(q,a);
+  goGrade(q,a,S.voice&&!!a);
 }
-async function goGrade(q,a){
+async function goGrade(q,a,voice,raw){
   S.phase='grade';pips();
   const i=S.idx,r=S.res[i],left=D().fu-r.rounds.length;
   $('#main').innerHTML=`<div class="wrap"><div class="phase"><span class="waitdot"></span><span class="lab" id="gl">批改中…</span></div>
@@ -676,11 +726,18 @@ async function goGrade(q,a){
   const iv=setInterval(()=>{const gl=$('#gl');if(gl)gl.textContent=`批改中… ${Math.round((now()-t0)/1000)} 秒`},500);
   gradeCtl=new AbortController();
   try{
-    const g=await grade(i,q,a,left,gradeCtl.signal);
-    r.rounds.push({q,a,...g});save();goFb();
+    if(voice&&raw==null){
+      $('#gl').textContent='校正語音辨識…';raw=a;
+      try{a=await fixVoice(i,q,await toTW(a),gradeCtl.signal)}
+      catch(e){if(e?.code==='cancelled')return;noteDead(e);a=await toTW(raw);toast('語音校正失敗,用原文批改。')}
+      if(!$('#ga'))return;
+      $('#ga').textContent=a;math($('#ga'));
+    }
+    const g=await grade(i,q,a,left,gradeCtl.signal,voice);
+    r.rounds.push({q,a,...(voice?{voice:true,raw}:{}),...g});save();goFb();
   }catch(e){
     if(e?.code==='cancelled')return;
-    noteDead(e);$('#gl').textContent='批改失敗';errBox($('#eb'),e,()=>goGrade(q,a));
+    noteDead(e);$('#gl').textContent='批改失敗';errBox($('#eb'),e,()=>goGrade(q,a,voice,raw));
   }finally{clearInterval(iv);gradeCtl=null}
 }
 function goFb(){
@@ -696,6 +753,7 @@ function goFb(){
     <div class="score ${x.score<60?'lo':''}">${x.score}</div>
     <div class="subs">${sub('正確性',x.accuracy)}${sub('完整度',x.coverage)}${sub('自己的話',x.own_words)}</div>
     <div class="ans" id="ya"></div>
+    ${x.voice&&x.raw&&x.raw!==x.a?'<details class="raw"><summary>語音辨識原文(校正前)</summary><div class="ans" id="yr"></div></details>':''}
     ${apHTML(x)}
    </section>
    <section>
@@ -710,6 +768,7 @@ function goFb(){
     ${askHTML()}
    </section></div></div>`;
   $('#ya').textContent=x.a||'(空白)';
+  if($('#yr'))$('#yr').textContent=x.raw;
   $('#fbt').textContent=x.feedback||'';
   if(x.gap)$('#gp').textContent=x.gap;
   if(fu)$('#fq').textContent=fu;
@@ -847,7 +906,7 @@ function splitSvg(t){
   return{text,svg:t.slice(a,b+6),after:t.slice(b+6).replace(/^\s*```/,'').trim()};
 }
 const stripSvg=t=>{const p=splitSvg(t||'');return p.svg||p.pending?p.text+'\n\n(附圖解)'+(p.after?'\n'+p.after:''):t};
-const PUR='https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.6/purify.min.js';
+const PUR='https://cdn.jsdelivr.net/npm/dompurify@3.5.0/dist/purify.min.js';
 const svgCache=new Map();
 const SVGCSS='<style>:host{display:block;color:var(--ink)}svg{display:block;width:100%;height:auto;max-height:60vh;overflow:visible;font-family:"Noto Sans TC",system-ui,sans-serif}:host(.big) svg{max-height:none;max-width:1100px;min-width:600px;margin:0 auto}text:not([fill]),path:not([fill]),polygon:not([fill]),rect:not([fill]),circle:not([fill]),ellipse:not([fill]){fill:currentColor}</style>';
 async function cleanSvg(raw){
@@ -928,7 +987,7 @@ let apCtl=null;
 function apPrompt(i,x,reason,left){
   const r=S.res[i],k=r.rounds.indexOf(x),all=r.rounds;
   r.rounds=all.slice(0,k);
-  const base=gPrompt(i,x.q,x.a,left);
+  const base=gPrompt(i,x.q,x.a,left,x.voice);
   r.rounds=all;
   return `${base}
 
@@ -1021,7 +1080,7 @@ function tick(){
     if(rem<=0)endRead();
   }else if(T.kind==='write'&&W){
     const rem=Math.max(0,W.dur-(t-W.t0));
-    const idle=Math.max(0,t-W.last),g=GRACE*1000;
+    const idle=Math.max(0,t-W.last),g=(S.voice?VGRACE:GRACE)*1000;
     document.documentElement.style.setProperty('--d',clamp((idle-1200)/(g-1200),0,1).toFixed(3));
     const s=Math.ceil(rem/1000);
     $('#tl').textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
