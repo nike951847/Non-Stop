@@ -65,8 +65,8 @@ textarea{width:100%;border:2px solid var(--line);border-radius:12px;background:v
 .reader{display:grid;gap:24px;grid-template-columns:minmax(0,1fr);align-items:start}
 .reader.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 @media(max-width:620px){.reader.two{grid-template-columns:minmax(0,1fr)}}
-.text{font:19px/1.9 "Noto Serif TC",Georgia,serif;max-width:68ch;white-space:pre-wrap;background:var(--panel);border-radius:16px;padding:clamp(18px,3vw,32px);margin:0;transition:opacity .6s,filter .6s}
-.text.gone{opacity:0;filter:blur(6px)}
+p.text{font:19px/1.9 "Noto Serif TC",Georgia,serif;max-width:68ch;white-space:pre-wrap;background:var(--panel);border-radius:16px;padding:clamp(18px,3vw,32px);margin:0;transition:opacity .6s,filter .6s}
+p.text.gone{opacity:0;filter:blur(6px)}
 .pages canvas{width:100%;height:auto;border-radius:8px;border:1px solid var(--line);background:#fff;margin-bottom:10px}
 .q{font:700 clamp(21px,2.8vw,28px)/1.45 "Noto Sans TC",sans-serif;margin:0 0 16px;max-width:46ch}
 .q small{display:block;font-size:14px;font-weight:500;color:var(--red);margin-bottom:6px}
@@ -111,7 +111,7 @@ textarea{width:100%;border:2px solid var(--line);border-radius:12px;background:v
 .wgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);grid-template-areas:"q s" "w s";grid-template-rows:auto 1fr;column-gap:28px;align-items:start}
 .wgrid .wq{grid-area:q}.wgrid .ww{grid-area:w}
 .wgrid .src{grid-area:s;position:sticky;top:20px;max-height:calc(100vh - 150px);overflow:auto}
-.wgrid .text{font-size:16px;line-height:1.8;padding:18px}
+.wgrid p.text{font-size:16px;line-height:1.8;padding:18px}
 @media(max-width:620px){.wgrid{grid-template-columns:minmax(0,1fr);grid-template-areas:"q" "s" "w";grid-template-rows:auto}.wgrid .q{font-size:19px;margin-bottom:10px}.wgrid .src{position:static;max-height:38vh;border:2px solid var(--line);border-radius:12px;padding:8px;margin-bottom:12px}.wgrid .pages canvas{margin-bottom:6px}#ans{min-height:30vh}}
 .src .pages{margin-top:12px}
 .verdict{margin:8px 0 28px;max-width:760px}.verdict textarea{min-height:90px;margin-top:10px}
@@ -140,7 +140,7 @@ textarea{width:100%;border:2px solid var(--line);border-radius:12px;background:v
 .ov #ovx{position:fixed;top:10px;right:max(16px,3vw)}
 .raw{margin-top:10px}
 .raw summary{cursor:pointer;color:var(--mute);min-height:44px;display:flex;align-items:center}
-.raw .text{font-size:15px;line-height:1.75;padding:14px}
+.raw p.text{font-size:15px;line-height:1.75;padding:14px}
 .chk{margin-top:14px;font-size:15px;cursor:pointer}
 .chk input{width:20px;height:20px;accent-color:var(--red)}
 .appeal{margin-top:10px}
@@ -570,7 +570,9 @@ async function grade(i,q,a,left,signal,voice){
 /* ---------- header ---------- */
 function chunkScore(r){if(!r?.rounds?.length)return null;return Math.round(r.rounds.reduce((s,x)=>s+x.score,0)/r.rounds.length)}
 function pips(){
-  document.documentElement.classList.toggle('paper',S.file?.kind==='pdf');
+  const pdf=S.file?.kind==='pdf',R=document.documentElement;
+  R.classList.toggle('paper',pdf);
+  if(pdf)R.style.setProperty('color-scheme','light','important');else R.style.removeProperty('color-scheme');
   const el=$('#pips');
   $('#quit').hidden=['setup','done'].includes(S.phase);
   if(S.phase==='setup'){el.innerHTML='';return}
