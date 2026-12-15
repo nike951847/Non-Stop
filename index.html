@@ -113,6 +113,13 @@ textarea{width:100%;border:2px solid var(--line);border-radius:12px;background:v
 .wgrid .text{font-size:16px;line-height:1.8;padding:18px}
 @media(max-width:620px){.wgrid{grid-template-columns:minmax(0,1fr);grid-template-areas:"q" "s" "w";grid-template-rows:auto}.wgrid .q{font-size:19px;margin-bottom:10px}.wgrid .src{position:static;max-height:38vh;border:2px solid var(--line);border-radius:12px;padding:8px;margin-bottom:12px}.wgrid .pages canvas{margin-bottom:6px}#ans{min-height:30vh}}
 .src .pages{margin-top:12px}
+.crop{cursor:zoom-in;margin-bottom:10px}
+.crop canvas,#mc canvas{display:block;max-width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:6px;margin:0}
+.crop.cf{border-left:3px solid var(--red);padding-left:10px}
+.crop.cf p{margin:0 0 6px}
+.crop:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.meta{margin-bottom:14px}.meta p{margin:0 0 6px}#mc{cursor:zoom-in}
+.ovc canvas{display:block;margin:0 auto 12px;max-width:none;background:#fff;border-radius:6px}
 .ask{margin-top:28px;border-top:2px solid var(--line);padding-top:18px;max-width:760px}
 .ask h2{font-size:17px}
 #chat .cq{font-weight:700;margin:14px 0 4px}
@@ -178,7 +185,7 @@ const SAMPLE=`多數學生複習時會重讀課本或畫重點,因為讀第二�
 
 不過,難度必須在可以克服的範圍內。如果材料完全沒讀懂,硬要回想只會帶來挫折與錯誤的記憶。所以實務上常搭配回饋:回想之後對照原文,找出遺漏或誤解,再試一次。費曼學習法的流程——讀、用自己的話解釋、找出卡住的地方、回頭補齊——本質上就是「檢索加回饋」的循環。`;
 
-const blank=()=>({phase:'setup',depth:'normal',title:'',text:'',file:null,blocks:null,perPage:false,chunks:[],idx:0,res:[],wipes:0,lapses:0,away:0,spent:0,chat:{},expl:{},explain:true,voice:false,...prefs()});
+const blank=()=>({phase:'setup',depth:'normal',title:'',text:'',file:null,blocks:null,perPage:false,layout:null,chunks:[],idx:0,res:[],wipes:0,lapses:0,away:0,spent:0,chat:{},expl:{},explain:true,voice:false,...prefs()});
 let S=blank();
 let PDF=null, T=null, W=null, qp={}, gradeCtl=null, quitArm=0;
 const D=()=>DEPTH[S.depth];
@@ -222,8 +229,30 @@ function pageBlob(p){
   })().catch(e=>{console.error(e);return null}));
   return blobCache.get(p);
 }
+function cropBlob(r){
+  const k=[r.p,r.x0,r.y0,r.x1,r.y1].map(v=>Math.round(v)).join(':');
+  if(!blobCache.has(k))blobCache.set(k,(async()=>{
+    const w=r.x1-r.x0,h=r.y1-r.y0,sc=Math.min(3,Math.sqrt(1.15e6/(w*h)));
+    const pg=await PDF.getPage(r.p),vp=pg.getViewport({scale:sc,offsetX:-r.x0*sc,offsetY:-r.y0*sc});
+    const cv=document.createElement('canvas');cv.width=Math.ceil(w*sc);cv.height=Math.ceil(h*sc);
+    const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
+    await pg.render({canvasContext:ctx,viewport:vp}).promise;
+    return new Promise(res=>cv.toBlob(res,'image/jpeg',.88));
+  })().catch(e=>{console.error(e);return null}));
+  return blobCache.get(k);
+}
+const CROP_NOTE=`
+
+另附本段在原文裡的裁切圖(和本段文字對應),以及本段提到的圖表。圖、表、公式都算本段內容:出題、列要點、評分時都要一起考慮;本段提到的圖表可以拿來出題,也要用它判斷學習者對圖表的解釋對不對。`;
+const imgNote=i=>cropMode(S.chunks[i]||{})?CROP_NOTE:IMG_NOTE;
 async function pageImages(i){
   if(!IMG||!PDF)return null;
+  const c=S.chunks[i];
+  if(c&&cropMode(c)){
+    const rs=[...chunkRects(c),...chunkFigs(c)].slice(0,Math.max(1,Math.min(6,IMG.maxCount||1)));
+    const out=(await Promise.all(rs.map(cropBlob))).filter(Boolean);
+    return out.length?out:null;
+  }
   const ps=(S.chunks[i]?.pages||[]).slice(0,Math.max(1,Math.min(4,IMG.maxCount||1)));
   const out=(await Promise.all(ps.map(pageBlob))).filter(Boolean);
   return out.length?out:null;
@@ -298,7 +327,7 @@ async function askJSON(i,prompt,opts){
   const imgs=await pageImages(i);
   const go=async(p,o)=>parseLoose((await AI(p+JSON_NOTE,o)).text);
   if(!imgs)return go(prompt,opts);
-  try{return await go(prompt+IMG_NOTE,{...opts,images:imgs})}
+  try{return await go(prompt+imgNote(i),{...opts,images:imgs})}
   catch(e){if(e?.code==='images_unavailable'||e?.code==='image_rejected'){IMG=null;toast('圖片傳不過去,這次只用文字。');return go(prompt,opts)}throw e}
 }
 const NOTEXT='(這頁沒有可擷取的文字,內容全部在附上的頁面圖片裡)';
@@ -320,19 +349,21 @@ function joinPiece(a,b,np){return a?a+(np?'\n\n':(CJK.test(a.slice(-1))&&CJK.tes
 function makeChunks(blocks,target){
   const pieces=[];
   for(const b of blocks){
-    if(units(b.t)>target*1.3)sents(b.t).forEach((s,i)=>pieces.push({t:s,p:b.p,np:i===0}));
-    else pieces.push({t:b.t,p:b.p,np:true});
+    const bi=b.L?S.blocks.indexOf(b):-1;
+    if(units(b.t)>target*1.3){let pos=0;sents(b.t).forEach((x,i)=>{const at=b.t.indexOf(x,pos),st=at<0?pos:at;pos=st+x.length;pieces.push({t:x,p:b.p,np:i===0&&!b.cont,seg:bi>=0?[bi,st,pos]:null})})}
+    else pieces.push({t:b.t,p:b.p,np:!b.cont,h:!!b.h,seg:bi>=0?[bi,0,b.t.length]:null});
   }
+  const addSeg=(c,g)=>{if(!g)return;const l=c.segs[c.segs.length-1];if(l&&l[0]===g[0]&&g[1]<=l[2]+2)l[2]=Math.max(l[2],g[2]);else c.segs.push([...g])};
   const out=[];let cur=null;
   for(const pc of pieces){
     const u=units(pc.t);
-    if(cur&&cur.u+u>target*1.25&&cur.u>=target*.45){out.push(cur);cur=null}
-    if(!cur)cur={t:'',u:0,pages:[]};
-    cur.t=joinPiece(cur.t,pc.t,pc.np);cur.u+=u;
+    if(cur&&(cur.u+u>target*1.25||pc.h)&&cur.u>=target*.45){out.push(cur);cur=null}
+    if(!cur)cur={t:'',u:0,pages:[],segs:[]};
+    cur.t=joinPiece(cur.t,pc.t,pc.np);cur.u+=u;addSeg(cur,pc.seg);
     if(pc.p&&!cur.pages.includes(pc.p))cur.pages.push(pc.p);
   }
-  if(cur){if(out.length&&cur.u<target*.3){const l=out[out.length-1];l.t=joinPiece(l.t,cur.t,true);l.u+=cur.u;cur.pages.forEach(p=>l.pages.includes(p)||l.pages.push(p))}else out.push(cur)}
-  return out.map(c=>({t:c.t,pages:c.pages}));
+  if(cur){if(out.length&&cur.u<target*.3){const l=out[out.length-1];l.t=joinPiece(l.t,cur.t,true);l.u+=cur.u;cur.pages.forEach(p=>l.pages.includes(p)||l.pages.push(p));cur.segs.forEach(g=>addSeg(l,g))}else out.push(cur)}
+  return out.map(c=>c.segs.length?{t:c.t,pages:c.pages,segs:c.segs}:{t:c.t,pages:c.pages});
 }
 function buildChunks(){
   const target=D().units;
@@ -353,6 +384,7 @@ function buildChunks(){
       }
       flush();return out;
     }
+    if(S.layout)return attachFigs(makeChunks(S.blocks.filter(b=>units(b.t)>=2),target));
     return makeChunks(S.blocks.filter(b=>units(b.t)>=8),target);
   }
   const blocks=cutRefs(S.text||'').split(/\n\s*\n/).map(t=>({t:clean(t),p:null})).filter(b=>b.t);
@@ -492,7 +524,7 @@ function renderSetup(){
   m.ondragover=e=>{e.preventDefault();$('#src')?.classList.add('over')};
   m.ondragleave=()=>$('#src')?.classList.remove('over');
   m.ondrop=e=>{e.preventDefault();$('#src')?.classList.remove('over');const f=e.dataTransfer.files[0];f&&S.phase==='setup'&&loadFile(f)};
-  on('#rmfile','click',()=>{S.file=null;S.blocks=null;PDF=null;renderSetup()});
+  on('#rmfile','click',()=>{S.file=null;S.blocks=null;S.layout=null;PDF=null;renderSetup()});
   on('#start','click',start);
   on('#resume','click',()=>{Object.assign(S,saved);PDF=null;resume()});
   on('#repdf','click',()=>$('#fi2').click());
@@ -528,7 +560,7 @@ async function loadFile(f){
   try{
     if(ext==='pdf')await loadPdf(f);
     else if(ext==='pptx')await loadPptx(f);
-    else if(['txt','md','markdown'].includes(ext)||f.type.startsWith('text/')){S.text=await f.text();S.file=null;S.blocks=null;PDF=null;S.title=f.name.replace(/\.[^.]+$/,'')}
+    else if(['txt','md','markdown'].includes(ext)||f.type.startsWith('text/')){S.text=await f.text();S.file=null;S.blocks=null;S.layout=null;PDF=null;S.title=f.name.replace(/\.[^.]+$/,'')}
     else{toast('只支援 PDF、PPTX、TXT、MD');return}
     renderSetup();
   }catch(e){console.error(e);toast('讀取檔案失敗:'+(e.message||e));busy('')}
@@ -555,19 +587,26 @@ async function restorePdf(){
 }
 async function loadPdf(f){
   const doc=await openPdf(f);
-  const blocks=[];let stop=false;
+  const blocks=[],tcs=[];let stop=false;
   for(let i=1;i<=doc.numPages&&!stop;i++){
     busy(`解析第 ${i} / ${doc.numPages} 頁…`);
-    const tc=await (await doc.getPage(i)).getTextContent();
+    const tc=await (await doc.getPage(i)).getTextContent();tcs.push(tc);
     let s='';for(const it of tc.items){s+=it.str;if(it.hasEOL)s+='\n'}
     if(i>doc.numPages*.5){const m=s.match(/(^|\n)\s*(References|REFERENCES|Bibliography|BIBLIOGRAPHY|參考文獻|参考文献)\s*(\n|$)/);if(m){s=s.slice(0,m.index);stop=true}}
     blocks.push({t:clean(s),p:i});
   }
   const med=blocks.map(b=>units(b.t)).sort((a,b)=>a-b)[blocks.length>>1];
   const noText=blocks.every(b=>units(b.t)<8);
-  PDF=doc;S.blocks=blocks;S.perPage=med<300;
-  S.file={name:f.name,kind:'pdf',info:`${doc.numPages} 頁・${S.perPage?'簡報:依深度把幾頁合成一段':'論文:依字數分段'}・附原頁面圖${noText?'・沒有文字,全靠看圖':''}`};
-  S.title=f.name.replace(/\.pdf$/i,'');
+  PDF=doc;S.blocks=blocks;S.perPage=med<300;S.layout=null;
+  if(!S.perPage&&!noText){
+    try{
+      const r=await layoutPdf(doc,tcs);
+      const u=r.blocks.reduce((a,b)=>a+units(b.t),0),u0=blocks.reduce((a,b)=>a+units(b.t),0);
+      if(r.blocks.length&&u>=u0*.5){S.blocks=r.blocks;S.layout=r.lay}
+    }catch(e){console.error(e)}
+  }
+  S.file={name:f.name,kind:'pdf',info:`${doc.numPages} 頁・${S.perPage?'簡報:依深度把幾頁合成一段・附原頁面圖':S.layout?'論文:依字數分段・顯示對應的原文區塊,已去掉頁首頁尾、行號和註腳':'論文:依字數分段・附原頁面圖'}${noText?'・沒有文字,全靠看圖':''}`};
+  S.title=(S.layout?.meta?.title||'').slice(0,120)||f.name.replace(/\.pdf$/i,'');
 }
 async function loadPptx(f){
   busy('載入 PPTX 解析器…');
@@ -581,9 +620,261 @@ async function loadPptx(f){
     if(paras.length)blocks.push({t:paras.join('\n'),p:k+1});
   }
   if(!blocks.length)throw new Error('簡報裡找不到文字');
-  PDF=null;S.blocks=blocks;S.perPage=true;
+  PDF=null;S.blocks=blocks;S.perPage=true;S.layout=null;
   S.file={name:f.name,kind:'pptx',info:`${names.length} 張投影片・依深度把幾張合成一段・只有文字(要看圖請匯出成 PDF)`};
   S.title=f.name.replace(/\.pptx$/i,'');
+}
+
+/* ---------- paper layout: crop the original instead of showing whole pages ----------
+   From pdf.js text positions: drop running headers/footers, page numbers, review line numbers
+   and footnotes; pull the title/author block into an info card; find figure/table regions
+   from their captions; keep each paragraph's line boxes so a chunk can be cropped back out. */
+const CAPRE=/^(Fig\.?|Figure|FIGURE|FIG\.?|Table|TABLE|Algorithm|ALGORITHM)\s*(\d+|[IVXLC]+)(?=\s*[.:—–-]|\s*$)/;
+const REFHEAD=/^\s*(References|REFERENCES|Bibliography|BIBLIOGRAPHY|參考文獻|参考文献)\s*$/;
+const figKey=(w,n)=>(/^f/i.test(w)?'F':/^t/i.test(w)?'T':'A')+String(n).toUpperCase();
+async function layoutPdf(doc,tcs){
+  const U=window.pdfjsLib.Util,N=doc.numPages,pages=[];
+  for(let i=1;i<=N;i++){
+    busy(`分析版面 ${i} / ${N} 頁…`);
+    const pg=await doc.getPage(i),vp=pg.getViewport({scale:1}),tc=tcs[i-1]||await pg.getTextContent();
+    const its=[];
+    for(const it of tc.items){
+      const m=U.transform(vp.transform,it.transform),fs=Math.hypot(m[2],m[3])||Math.abs(it.height)||10;
+      if(Math.abs(m[1])>fs*.1||Math.abs(m[2])>fs*.1)continue;           // rotated text: watermarks, axis labels
+      its.push({s:it.str||'',x0:m[4],x1:m[4]+(it.width||0),base:m[5],fs,eol:!!it.hasEOL});
+    }
+    // review line numbers: short digit runs stacked at one x, 8+ per page
+    const num=its.filter(o=>/^\d{1,4}$/.test(o.s.trim())),grp=new Map();
+    for(const o of num){const k='r'+Math.round(o.x1/6);grp.set(k,(grp.get(k)||0)+1);const k2='l'+Math.round(o.x0/6);grp.set(k2,(grp.get(k2)||0)+1)}
+    for(const o of num)if(grp.get('r'+Math.round(o.x1/6))>=8||grp.get('l'+Math.round(o.x0/6))>=8)o.ln=true;
+    const lines=[];let cur=null;
+    for(const o of its){
+      if(o.ln){continue}
+      const blank=!o.s.trim();
+      const ref=cur?Math.max(o.fs,cur.fs):o.fs;
+      const nl=!cur||cur.eol||Math.abs(o.base-cur.base)>ref*.5||o.x0<cur.x1-ref*1.5||o.x0>cur.x1+ref*1.5;
+      if(nl){
+        if(blank){if(cur&&o.eol)cur.eol=true;continue}
+        cur={s:'',x0:o.x0,x1:o.x0,base:o.base,fs:o.fs,top:o.base-o.fs*.85,bot:o.base+o.fs*.25,eol:false};lines.push(cur);
+      }
+      if(blank){if(cur.s&&!cur.s.endsWith(' '))cur.s+=' '}
+      else{
+        if(cur.s&&o.x0-cur.x1>ref*.15&&!/\s$/.test(cur.s)&&!CJK.test(cur.s.slice(-1)))cur.s+=' ';
+        cur.s+=o.s;
+      }
+      cur.x1=Math.max(cur.x1,o.x1);cur.fs=Math.max(cur.fs,o.fs);
+      cur.top=Math.min(cur.top,o.base-o.fs*.85);cur.bot=Math.max(cur.bot,o.base+o.fs*.25);
+      if(o.eol)cur.eol=true;
+    }
+    lines.forEach(l=>{l.s=l.s.replace(/\s+/g,' ').trim()});
+    pages.push({W:vp.width,H:vp.height,lines:lines.filter(l=>l.s)});
+  }
+  // body font size: the size carrying the most characters
+  const fsw=new Map();
+  for(const p of pages)for(const l of p.lines){const k=Math.round(l.fs*2)/2;fsw.set(k,(fsw.get(k)||0)+l.s.length)}
+  const bodyFs=[...fsw].sort((a,b)=>b[1]-a[1])[0]?.[0]||10;
+  const isBodyFs=l=>Math.abs(l.fs-bodyFs)<=bodyFs*.12;
+  // running headers/footers and page numbers
+  const norm=s=>s.toLowerCase().replace(/\d+/g,'#').replace(/\s+/g,' ');
+  const seen=new Map();
+  pages.forEach((p,i)=>{for(const l of p.lines){if(l.bot<p.H*.085||l.top>p.H*.92){const k=norm(l.s);if(!seen.has(k))seen.set(k,new Set());seen.get(k).add(i)}}});
+  const rep=Math.max(2,Math.ceil(N*.3));
+  for(const p of pages)for(const l of p.lines){
+    if(!(l.bot<p.H*.085||l.top>p.H*.92))continue;
+    if((N>=2&&seen.get(norm(l.s)).size>=rep)||/^(page\s*)?(\d+|[ivxlc]+)(\s*(of|\/)\s*\d+)?$/i.test(l.s)||(l.top>p.H*.92&&l.fs<bodyFs*.9))l.rm='hf';
+  }
+  // columns
+  let defCols=null;
+  for(const p of pages){
+    const body=p.lines.filter(l=>!l.rm&&isBodyFs(l)&&l.s.length>=20);
+    const Ls=body.filter(l=>l.x1<=p.W*.53),Rs=body.filter(l=>l.x0>=p.W*.47);
+    const mn=a=>Math.min(...a),mx=a=>Math.max(...a);
+    if(Ls.length>=4&&Rs.length>=4){
+      p.two=true;
+      p.cols={L:[mn(Ls.map(l=>l.x0)),mx(Ls.map(l=>l.x1))],R:[mn(Rs.map(l=>l.x0)),mx(Rs.map(l=>l.x1))]};
+      p.cols.F=[p.cols.L[0],p.cols.R[1]];p.split=(p.cols.L[1]+p.cols.R[0])/2;
+    }else if(body.length>=4){p.two=false;p.cols={F:[mn(body.map(l=>l.x0)),mx(body.map(l=>l.x1))]}}
+    if(p.cols&&(!defCols||body.length>defCols.n))defCols={n:body.length,two:p.two,cols:p.cols,split:p.split};
+  }
+  for(const p of pages){
+    if(!p.cols){p.two=defCols?.two||false;p.cols=defCols?.cols||{F:[p.W*.1,p.W*.9]};p.split=defCols?.split}
+    for(const l of p.lines)l.col=!p.two?'F':l.x1<=p.split+l.fs*.5?'L':l.x0>=p.split-l.fs*.5?'R':'F';
+  }
+  const inCol=(l,col)=>col==='F'||l.col===col||l.col==='F';
+  const bodyLike=(l,p)=>!l.rm&&isBodyFs(l)&&l.s.length>=25&&(l.x1-l.x0)>=.5*((p.cols[l.col]||p.cols.F)[1]-(p.cols[l.col]||p.cols.F)[0]);
+  // figures and tables, found from their captions
+  const figs=[],have=new Set();
+  pages.forEach((p,pi)=>{
+    const live=p.lines.filter(l=>!l.rm&&!(l.bot<p.H*.085||l.top>p.H*.92));
+    const bTop=Math.min(...live.map(l=>l.top),p.H*.08),bBot=Math.max(...live.map(l=>l.bot),p.H*.9);
+    for(const l of p.lines){
+      if(l.rm)continue;
+      const m=l.s.match(CAPRE);if(!m)continue;
+      const key=figKey(m[1],m[2]);if(have.has(key))continue;
+      const col=(l.x1-l.x0)>p.W*.6||(p.two&&l.col==='F')?'F':l.col;
+      const [cx0,cx1]=col==='F'&&p.two?p.cols.F:(p.cols[col]||p.cols.F);
+      // caption lines: this one plus tightly spaced lines below it in the same column
+      const cap=[l];
+      const below=p.lines.filter(o=>!o.rm&&o!==l&&inCol(o,col)&&o.top>=l.top).sort((a,b)=>a.top-b.top);
+      for(const o of below){const last=cap[cap.length-1];if(o.top-last.bot<l.fs*.6&&Math.abs(o.fs-l.fs)<.6&&!CAPRE.test(o.s))cap.push(o);else break}
+      const cTop=Math.min(...cap.map(o=>o.top)),cBot=Math.max(...cap.map(o=>o.bot));
+      const others=p.lines.filter(o=>!cap.includes(o)&&inCol(o,col)&&bodyLike(o,p));
+      const up=()=>{const a=others.filter(o=>o.bot<=cTop+1);const t=a.length?Math.max(...a.map(o=>o.bot))+2:bTop;return{y0:t,y1:cBot+2,h:cTop-t}};
+      const down=()=>{const a=others.filter(o=>o.top>=cBot-1);const b=a.length?Math.min(...a.map(o=>o.top))-2:bBot;return{y0:cTop-2,y1:b,h:b-cBot}};
+      let r=key[0]==='F'?up():down();
+      if(r.h<25){const r2=key[0]==='F'?down():up();if(r2.h>r.h)r=r2}
+      if(r.h<10)continue;
+      const rect={x0:cx0-4,x1:cx1+4,y0:r.y0-2,y1:r.y1+2};
+      for(const o of p.lines){
+        if(o.rm||!inCol(o,col))continue;
+        const cy=(o.top+o.bot)/2,cx=(o.x0+o.x1)/2;
+        if(cy>=rect.y0&&cy<=rect.y1&&cx>=rect.x0&&cx<=rect.x1)o.rm=cap.includes(o)?'cap':'fig';
+      }
+      have.add(key);
+      figs.push({key,p:pi+1,...rect,cap:cap.map(o=>o.s).join(' ')});
+    }
+  });
+  // footnotes: small-font lines at the bottom of a column, under body text
+  for(const p of pages)for(const col of p.two?['L','R']:['F']){
+    const ls=p.lines.filter(l=>!l.rm&&(p.two?l.col===col:true)).sort((a,b)=>b.top-a.top);
+    const g=[];let above=null;
+    for(const l of ls){
+      if(l.fs<bodyFs*.88&&l.top>p.H*.55){if(CAPRE.test(l.s)){g.length=0;above=null;break}g.push(l)}
+      else{above=l;break}
+    }
+    if(g.length&&above&&isBodyFs(above))g.forEach(l=>l.rm='fn');
+  }
+  // title / authors / affiliations on page 1, above the abstract (or the introduction heading)
+  let meta=null;
+  const p1=pages[0];
+  if(p1){
+    const live=p1.lines.filter(l=>!l.rm);
+    const ab=live.find(l=>/^abstract\b/i.test(l.s))||live.find(l=>/^(1|I)\.?\s+introduction\b/i.test(l.s));
+    if(ab){
+      const fr=live.filter(l=>l.bot<=ab.top+1&&l.top<ab.top);
+      const y0=Math.min(...fr.map(l=>l.top)),y1=Math.max(...fr.map(l=>l.bot));
+      if(fr.length&&y1-y0<p1.H*.5){
+        fr.forEach(l=>l.rm='front');
+        const big=Math.max(...fr.map(l=>l.fs));
+        const title=fr.filter(l=>l.fs>=big-.5).map(l=>l.s).join(' ');
+        meta={p:1,x0:Math.max(0,Math.min(...fr.map(l=>l.x0))-6),x1:Math.min(p1.W,Math.max(...fr.map(l=>l.x1))+6),y0:y0-6,y1:y1+6,
+          title,info:fr.filter(l=>l.fs<big-.5).map(l=>l.s).join('\n')};
+      }
+    }
+  }
+  // reading order, cut at References, paragraphs with line boxes
+  const blocks=[];let stop=false,prev=null,blk=null;
+  const colW=(p,c)=>{const r=p.cols[c]||p.cols.F;return r[1]-r[0]};
+  const heading=s=>(s.length<90&&/^(\d+(\.\d+)*\.?|[IVX]+\.|[A-Z]\.)\s+\S/.test(s)&&!/[,;]$/.test(s))||(s.length<30&&/^(abstract|index terms|keywords)\b/i.test(s));
+  for(let pi=0;pi<N&&!stop;pi++){
+    const p=pages[pi];
+    let ord=p.lines.filter(l=>!l.rm).sort((a,b)=>a.top-b.top||a.x0-b.x0);
+    if(p.two){
+      const out=[];let band={L:[],R:[]};
+      const flush=()=>{out.push(...band.L,...band.R);band={L:[],R:[]}};
+      for(const l of ord){if(l.col==='F'){flush();out.push(l)}else band[l.col].push(l)}
+      flush();ord=out;
+    }
+    for(const l of ord){
+      if(pi+1>N*.5&&REFHEAD.test(l.s)){stop=true;break}
+      const sameFlow=prev&&prev.pi===pi&&prev.l.col===l.col;
+      const gap=sameFlow?l.top-prev.l.bot:0;
+      const cs=(p.cols[l.col]||p.cols.F)[0];
+      const ended=prev&&/[.:!?。!?]$/.test(prev.l.s);
+      const hd=heading(l.s)&&(!prev||!sameFlow||ended||prev.h||gap>prev.l.fs*.3);
+      const brk=!prev||!sameFlow||gap>prev.l.fs*.65||hd||prev.h
+        ||(ended&&l.x0-cs>l.fs*.8)||(ended&&(prev.l.x1-prev.l.x0)<.6*colW(p,l.col));
+      if(brk){
+        blk={t:'',p:pi+1,col:l.col,cont:!!prev&&!sameFlow&&!ended&&!prev.h&&!hd,L:[]};if(hd)blk.h=1;blocks.push(blk);
+      }
+      let st;
+      if(!blk.t){st=0;blk.t=l.s}
+      else if(/[A-Za-z]-$/.test(blk.t)&&/^[a-z]/.test(l.s)){blk.t=blk.t.slice(0,-1);st=blk.t.length;blk.t+=l.s}
+      else{const sp=CJK.test(blk.t.slice(-1))&&CJK.test(l.s[0])?'':' ';st=blk.t.length+sp.length;blk.t+=sp+l.s}
+      blk.L.push([+l.top.toFixed(1),+l.bot.toFixed(1),st,blk.t.length]);
+      prev={pi,l,h:hd};
+    }
+  }
+  const lay={pages:pages.map(p=>({W:p.W,H:p.H,cols:p.cols})),figs,meta};
+  return{blocks,lay};
+}
+function attachFigs(chunks){
+  const L=S.layout;if(!L?.figs?.length)return chunks;
+  const RE=/\b(Fig(?:ure)?s?\.?|Tables?|Alg(?:orithm)?s?\.?)\s*(\d+|[IVXLC]+\b)/gi;
+  for(const c of chunks){
+    const keys=[];
+    for(const m of c.t.matchAll(RE)){const k=figKey(m[1],m[2]);if(!keys.includes(k)&&L.figs.some(f=>f.key===k))keys.push(k)}
+    c.figs=keys.slice(0,3);
+    const caps=c.figs.map(k=>L.figs.find(f=>f.key===k).cap).filter(Boolean);
+    if(caps.length)c.t+='\n\n'+caps.map(x=>'〔圖表〕'+x).join('\n');
+  }
+  return chunks;
+}
+function chunkRects(c){
+  const L=S.layout,out=[];
+  for(const [bi,s,e] of c.segs||[]){
+    const b=S.blocks[bi];if(!b?.L)continue;
+    const ls=b.L.filter(x=>x[3]>s&&x[2]<e);if(!ls.length)continue;
+    const y0=Math.min(...ls.map(x=>x[0])),y1=Math.max(...ls.map(x=>x[1]));
+    const pg=L.pages[b.p-1],cr=pg.cols[b.col]||pg.cols.F;
+    const last=out[out.length-1];
+    if(last&&last.p===b.p&&last.col===b.col&&y0-last.y1<30&&y0>=last.y0-2)last.y1=Math.max(last.y1,y1);
+    else out.push({p:b.p,col:b.col,x0:cr[0],x1:cr[1],y0,y1});
+  }
+  return out.map(r=>({p:r.p,x0:r.x0-5,x1:r.x1+5,y0:r.y0-4,y1:r.y1+4}));
+}
+function chunkFigs(c){
+  const rs=chunkRects(c);
+  return (c.figs||[]).map(k=>S.layout.figs.find(f=>f.key===k)).filter(f=>f&&!rs.some(r=>r.p===f.p&&f.y0>=r.y0-3&&f.y1<=r.y1+3&&f.x0>=r.x0-8&&f.x1<=r.x1+8));
+}
+async function cropCanvas(r,zoom){
+  const pg=await PDF.getPage(r.p),w=r.x1-r.x0,h=r.y1-r.y0,dpr=window.devicePixelRatio||1,sc=zoom*dpr;
+  const vp=pg.getViewport({scale:sc,offsetX:-r.x0*sc,offsetY:-r.y0*sc});
+  const cv=document.createElement('canvas');cv.width=Math.ceil(w*sc);cv.height=Math.ceil(h*sc);
+  cv.style.width=Math.round(w*zoom)+'px';
+  const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
+  await pg.render({canvasContext:ctx,viewport:vp}).promise;
+  return cv;
+}
+async function renderCrops(c){
+  const box=$('#pg');if(!box||!PDF)return;
+  const W=box.clientWidth||600,rs=chunkRects(c);
+  // too narrow for the crop to stay readable (single-column paper on a phone): cleaned text first
+  const raw=box.parentNode?.querySelector('.raw');
+  if(raw&&rs.length&&W/Math.max(...rs.map(r=>r.x1-r.x0))<1.15){
+    box.parentNode.insertBefore(raw,box);raw.open=true;raw.querySelector('summary').textContent='整理過的文字(螢幕較窄,原文裁切圖在下面,點圖可放大)';
+  }
+  const items=[...rs.map(r=>({r})),...chunkFigs(c).map(f=>({r:f,fig:f.key}))];
+  for(const it of items){
+    try{
+      const cv=await cropCanvas(it.r,Math.min(W/(it.r.x1-it.r.x0),it.fig?1.6:1.9));
+      if(!box.isConnected)return;
+      const d=document.createElement('div');d.className='crop'+(it.fig?' cf':'');d.tabIndex=0;d.setAttribute('role','button');d.setAttribute('aria-label','放大這塊原文');
+      if(it.fig){const s=document.createElement('p');s.className='small';s.textContent='本段提到的'+(it.fig[0]==='T'?'表':it.fig[0]==='A'?'演算法':'圖');d.append(s)}
+      d.append(cv);d.onclick=()=>bigCrop(it.r);d.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();bigCrop(it.r)}};
+      box.append(d);
+    }catch(e){console.error(e)}
+  }
+  if(c.pages?.length&&box.isConnected){const b=document.createElement('button');b.className='ghost';b.textContent='看整頁';b.onclick=()=>bigPages(c.pages);box.append(b)}
+}
+async function bigCrop(r){
+  const o=openOv();const w=Math.min(innerWidth-32,1100);
+  try{o.append(await cropCanvas(r,Math.max(w/(r.x1-r.x0),1.5)))}catch(e){console.error(e)}
+}
+async function bigPages(ps){
+  const o=openOv();
+  for(const p of ps.slice(0,4)){try{const pg=await PDF.getPage(p),v=pg.getViewport({scale:1});o.append(await cropCanvas({p,x0:0,y0:0,x1:v.width,y1:v.height},Math.min(innerWidth-32,1000)/v.width))}catch(e){console.error(e)}}
+}
+function openOv(){
+  $('.ov')?.remove();
+  const o=document.createElement('div');o.className='ov ovc';o.setAttribute('role','dialog');o.setAttribute('aria-label','原文放大');
+  o.innerHTML='<button class="ink" id="ovx">關閉</button>';
+  o.onclick=e=>{if(e.target===o||e.target.id==='ovx')o.remove()};
+  document.body.append(o);$('#ovx').focus();return o;
+}
+async function renderMeta(){
+  const box=$('#mc'),m=S.layout?.meta;if(!box||!m||!PDF)return;
+  try{const cv=await cropCanvas(m,Math.min((box.clientWidth||600)/(m.x1-m.x0),1.4));if(box.isConnected){box.append(cv);box.onclick=()=>bigCrop(m)}}catch(e){console.error(e)}
 }
 
 /* ---------- flow ---------- */
@@ -597,7 +888,7 @@ async function start(){
   S.chunks=buildChunks();if(!S.chunks.length)return;
   if(!S.title)S.title=(S.text.trim().split('\n')[0]||'').slice(0,30);
   S.idx=0;S.res=[];S.wipes=0;S.lapses=0;S.away=0;S.spent=0;S.chat={};S.expl={};qp={};ep={};
-  if(!S.file)S.blocks=null;
+  if(!S.file){S.blocks=null;S.layout=null}
   ensureExpl(0);ensureQuestion(0).catch(()=>{});
   goRead(READ);
 }
@@ -610,29 +901,31 @@ async function resume(){
   if(S.res[S.idx]?.rounds?.length)goFb();else goRead(READ);
 }
 const slideMode=c=>!!(PDF&&S.perPage&&c.pages?.length);
+const cropMode=c=>!!(PDF&&S.layout&&c.segs?.length);
+const visual=c=>slideMode(c)||cropMode(c);
 function srcBlock(c){
-  if(slideMode(c))return '<div class="pages" id="pg"></div><details class="raw"><summary>抽出的文字</summary><p class="text" id="tx"></p></details>';
+  if(visual(c))return '<div class="pages" id="pg"></div><details class="raw"><summary>抽出的文字</summary><p class="text" id="tx"></p></details>';
   return `<p class="text" id="tx"></p>${PDF&&c.pages?.length?'<div class="pages" id="pg"></div>':''}`;
 }
-function srcHTML(c){return slideMode(c)?`<div class="src">${srcBlock(c)}${exHTML()}</div>`:`<div class="src">${exHTML()}${srcBlock(c)}</div>`}
+function srcHTML(c){return visual(c)?`<div class="src">${srcBlock(c)}${exHTML()}</div>`:`<div class="src">${exHTML()}${srcBlock(c)}</div>`}
 function fillSrc(c){
   const two=!!(PDF&&c.pages?.length);
   $('#tx').textContent=c.t||(two?'這頁沒有文字,內容請看頁面圖。':'這頁沒有文字。重新選擇同一份 PDF 才看得到頁面圖。');
-  if(two)renderPages(c.pages);
+  if(cropMode(c))renderCrops(c);else if(two)renderPages(c.pages);
 }
 function goRead(sec){
   S.phase='read';save();pips();
   const c=S.chunks[S.idx],two=!!(PDF&&c.pages?.length);
   $('#main').innerHTML=`<div class="tbar"><i id="tb"></i></div><div class="wrap">
    <div class="phase"><span class="num" id="cd">${sec}</span><span class="lab" id="lb">秒・閱讀<br>第 ${S.idx+1} / ${S.chunks.length} 段</span></div>
-   ${slideMode(c)
-     ?`<div class="reader ${S.explain?'two':''}"><div>${srcBlock(c)}</div>${S.explain?`<div>${exHTML()}</div>`:''}</div>`
+   ${visual(c)
+     ?`<div class="reader ${S.explain?'two':''}"><div>${S.idx===0&&S.layout?.meta?'<section class="meta"><p class="small">論文資訊(不出題)</p><div id="mc"></div></section>':''}${srcBlock(c)}</div>${S.explain?`<div>${exHTML()}</div>`:''}</div>`
      :`<div class="reader ${two?'two':''}"><p class="text" id="tx"></p>${two?'<div class="pages" id="pg"></div>':''}</div>${exHTML()}`}
    <div class="row" style="margin-top:18px"><button id="done" class="ink">讀完了,開始回答</button><button id="more">再給我 15 秒</button><span class="small">回答時原文還看得到</span></div>
    <div id="eb"></div>
    ${askHTML()}
   </div>`;
-  fillSrc(c);
+  fillSrc(c);if(S.idx===0)renderMeta();
   ensureExpl(S.idx);if(S.expl?.[S.idx]&&!ep[S.idx])ensureExpl(S.idx+1);showEx(S.idx);
   $('#main').scrollTop=0;
   T={kind:'read',t0:now(),dur:sec*1000,paused:0};
