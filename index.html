@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>費曼限時閱讀</title>
+<meta name="claude:search" content="逐段閱讀論文或簡報的專注練習工具。每段先限時閱讀,接著看著原文、用自己的話回答 Claude 依費曼學習法出的問題;一停筆就像 Dangerous Writing App 一樣文字會被清空。看不懂時可以直接問 Claude。可選略讀、正常、精讀,控制分段大小與追問次數,每段都有分數與回饋,最後給總分與專注度。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@400;600&family=Schibsted+Grotesk:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121211);--ink:light-dark(#121211,#f1f0ea);--mute:light-dark(#5c5b56,#a6a59e);--panel:light-dark(#f2f1ec,#1e1e1c);--line:light-dark(#d8d7d0,#36352f);--red:#e5321b;--hl:light-dark(#ffe94a,#8a7a00);--d:0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC",system-ui,sans-serif;display:flex;flex-direction:column;overflow-x:clip}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:2px solid var(--ink);background:transparent;padding:8px 18px;font-weight:700}
+button:disabled{opacity:.35;cursor:not-allowed}
+button.go{background:var(--red);border-color:var(--red);color:#fff}
+button.ink{background:var(--ink);color:var(--bg)}
+button.ghost{border-color:transparent;color:var(--mute);font-weight:500}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.num{font-family:"Schibsted Grotesk","Noto Sans TC",sans-serif;font-weight:800;font-variant-numeric:tabular-nums}
+.mark{background:linear-gradient(transparent 55%,var(--hl) 55%)}
+header{display:flex;align-items:center;gap:14px;padding:10px max(16px,3vw);border-bottom:2px solid var(--ink)}
+.brand{font:800 19px/1 "Schibsted Grotesk","Noto Sans TC",sans-serif;white-space:nowrap}
+.brand b{color:var(--red)}
+#pips{flex:1;display:flex;gap:3px;height:12px}
+#pips i{flex:1;background:var(--line);border-radius:3px}
+#pips i.now{background:var(--ink)}
+#pips i.lo{background:var(--red)}
+#pips i.mid{background:#f08a24}
+#pips i.hi{background:#ffe94a;box-shadow:inset 0 0 0 1px #0002}
+#quit{min-height:36px;padding:4px 12px;font-size:14px;border-width:1.5px;white-space:nowrap}
+main{flex:1;overflow:auto;position:relative}
+.wrap{max-width:1100px;margin:0 auto;padding:clamp(18px,3vw,40px) max(16px,4vw)}
+.narrow{max-width:760px}
+h1{font:900 clamp(30px,4.4vw,46px)/1.1 "Noto Sans TC",sans-serif;margin:0 0 10px}
+h2{font-size:20px;margin:0 0 10px}
+p{margin:0 0 12px}
+.small{font-size:13px;color:var(--mute)}
+.lede{color:var(--mute);margin-bottom:22px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(18px,3vw,40px)}
+@media(max-width:620px){.grid{grid-template-columns:minmax(0,1fr)}}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+textarea{width:100%;border:2px solid var(--line);border-radius:12px;background:var(--bg);padding:14px;font-size:16px;resize:vertical}
+#src{min-height:240px;font-family:"Noto Serif TC",serif;line-height:1.75}
+#src.over{border-color:var(--red)}
+.file{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--panel);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+.file b{flex:1 1 200px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:2px solid var(--ink);border-radius:12px;overflow:hidden;margin:18px 0 6px}
+.seg button{border:0;border-radius:0;font-size:18px;min-height:52px}
+.seg button+button{border-left:2px solid var(--ink)}
+.seg button[aria-checked=true]{background:var(--ink);color:var(--bg)}
+#start{font-size:18px;padding:12px 30px}
+.status{margin-top:14px;font-size:14px;color:var(--mute)}
+.status.bad{color:var(--red);font-weight:700}
+.tbar{position:sticky;top:0;height:8px;background:var(--line);z-index:2}
+.tbar i{display:block;height:100%;background:var(--red);width:100%}
+.phase{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.phase .num{font-size:clamp(44px,7vw,72px);line-height:1}
+.phase .lab{color:var(--mute)}
+.reader{display:grid;gap:24px;grid-template-columns:minmax(0,1fr);align-items:start}
+.reader.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media(max-width:620px){.reader.two{grid-template-columns:minmax(0,1fr)}}
+.text{font:19px/1.9 "Noto Serif TC",Georgia,serif;max-width:68ch;white-space:pre-wrap;background:var(--panel);border-radius:16px;padding:clamp(18px,3vw,32px);margin:0;transition:opacity .6s,filter .6s}
+.text.gone{opacity:0;filter:blur(6px)}
+.pages canvas{width:100%;height:auto;border-radius:8px;border:1px solid var(--line);background:#fff;margin-bottom:10px}
+.q{font:700 clamp(21px,2.8vw,28px)/1.45 "Noto Sans TC",sans-serif;margin:0 0 16px;max-width:46ch}
+.q small{display:block;font-size:14px;font-weight:500;color:var(--red);margin-bottom:6px}
+.pad{border-radius:16px;padding:4px;background:color-mix(in srgb,var(--red) calc(var(--d)*38%),transparent)}
+#ans{min-height:min(46vh,420px);font-size:18px;line-height:1.75;border-color:var(--ink);opacity:calc(1 - var(--d)*.75)}
+.meters{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:8px 14px;align-items:center;margin-top:14px}
+.meters .num{font-size:24px;line-height:1}
+.mt{height:10px;background:var(--line);border-radius:5px;overflow:hidden}
+.mt i{display:block;height:100%;width:0;background:var(--red)}
+.mt.time i{background:var(--ink)}
+.flash{animation:fl .5s}
+@keyframes fl{0%{background:var(--red)}100%{background:transparent}}
+.score{font:800 clamp(88px,14vw,150px)/.9 "Schibsted Grotesk",sans-serif;letter-spacing:-.04em}
+.score.lo{color:var(--red)}
+.subs{display:grid;gap:10px;margin:18px 0}
+.sb{display:grid;grid-template-columns:5.5em minmax(0,1fr) 2em;gap:10px;align-items:center;font-size:14px}
+.sb .mt{height:12px}
+.sb .mt i{background:var(--ink)}
+.fbx{font-size:17px;line-height:1.75}
+.gap{background:var(--panel);border-left:6px solid var(--red);border-radius:0 12px 12px 0;padding:12px 16px;margin:14px 0}
+.fu{border:2px solid var(--ink);border-radius:16px;padding:18px;margin:16px 0;box-shadow:6px 6px 0 #ffe94a}
+.fu .q{font-size:21px;margin:6px 0 0}
+.pts{margin:8px 0 16px;padding-left:1.2em}
+.pts li{margin-bottom:6px}
+.ans{white-space:pre-wrap;color:var(--mute);border-left:3px solid var(--line);padding-left:14px;margin:16px 0;max-height:40vh;overflow:auto}
+.err{border:2px solid var(--red);border-radius:12px;padding:14px 16px;margin:14px 0}
+.big{display:flex;gap:clamp(20px,5vw,56px);flex-wrap:wrap;margin:6px 0 28px}
+.big small{display:block;color:var(--mute);font-size:14px;margin-bottom:4px}
+.big .num{font-size:clamp(48px,8vw,84px);line-height:.95}
+.bars{display:grid;gap:8px;margin-bottom:28px}
+.br{display:grid;grid-template-columns:1.6em minmax(0,1fr) 2.4em;gap:12px;align-items:center}
+.br .t{position:relative;height:34px;background:var(--panel);border-radius:8px;overflow:hidden}
+.br .t i{position:absolute;inset:0 auto 0 0;background:var(--ink)}
+.br .t i.lo{background:var(--red)}
+.br .t span{position:absolute;left:10px;right:10px;top:50%;transform:translateY(-50%);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mute)}
+.br .t i+span{color:#fff;text-shadow:0 0 4px #0008}
+.waitdot{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--red);margin-right:10px;animation:pu 1s infinite alternate}
+@keyframes pu{to{opacity:.2}}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:calc(100vw - 32px);z-index:9}
+#toast.on{opacity:1}
+#copyout{width:100%;min-height:160px;margin-top:10px;font-size:13px}
+.wgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);grid-template-areas:"q s" "w s";grid-template-rows:auto 1fr;column-gap:28px;align-items:start}
+.wgrid .wq{grid-area:q}.wgrid .ww{grid-area:w}
+.wgrid .src{grid-area:s;position:sticky;top:20px;max-height:calc(100vh - 150px);overflow:auto}
+.wgrid .text{font-size:16px;line-height:1.8;padding:18px}
+@media(max-width:620px){.wgrid{grid-template-columns:minmax(0,1fr);grid-template-areas:"q" "s" "w";grid-template-rows:auto}.wgrid .q{font-size:19px;margin-bottom:10px}.wgrid .src{position:static;max-height:38vh;border:2px solid var(--line);border-radius:12px;padding:8px;margin-bottom:12px}.wgrid .pages canvas{margin-bottom:6px}#ans{min-height:30vh}}
+.src .pages{margin-top:12px}
+.ask{margin-top:28px;border-top:2px solid var(--line);padding-top:18px;max-width:760px}
+.ask h2{font-size:17px}
+#chat .cq{font-weight:700;margin:14px 0 4px}
+#chat .ca{white-space:pre-wrap;background:var(--panel);border-radius:12px;padding:12px 14px;line-height:1.75}
+#askf{margin-top:12px}
+#askq{flex:1 1 220px;min-height:44px;border:2px solid var(--line);border-radius:10px;background:var(--bg);padding:8px 12px;font-size:16px}
+.ex{margin:18px 0;border:2px solid var(--ink);border-radius:14px;padding:0 16px;max-width:900px}
+.ex summary{cursor:pointer;font-weight:700;padding:10px 0;min-height:44px;display:flex;align-items:center}
+.ext{white-space:pre-wrap;line-height:1.85;padding-bottom:14px;font-size:16px}
+.wgrid .ex,.reader .ex{margin-top:0}
+.raw{margin-top:10px}
+.raw summary{cursor:pointer;color:var(--mute);min-height:44px;display:flex;align-items:center}
+.raw .text{font-size:15px;line-height:1.75;padding:14px}
+.chk{margin-top:14px;font-size:15px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--red)}
+.appeal{margin-top:10px}
+.appeal textarea{min-height:90px}
+.ap{background:var(--panel);border-radius:12px;padding:12px 14px;margin:10px 0}
+.ap p{margin:0 0 6px}
+.katex{font-size:1.05em}
+.katex-display{overflow-x:auto;overflow-y:hidden;padding:4px 0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">費曼<b>限時</b>閱讀</div>
+  <div id="pips" aria-hidden="true"></div>
+  <button id="quit" hidden>提早結束</button>
+</header>
+<main id="main"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const now=()=>performance.now();
+const KEY='feynman-read-v1';
+const READ=30, GRACE=8;
+const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+const PDFW='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const JSZ='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+
+const DEPTH={
+  skim:{name:'略讀',ds:'大段落,抓主旨就好・寫 60 秒・不追問',units:650,pages:4,write:60,fu:0,fuWrite:0,reread:0,thresh:0,
+    guide:'只要抓住主旨,以及這段為什麼重要',rubric:'抓到主旨與重要性就可以給 80 分以上,不要求細節或機制'},
+  normal:{name:'正常',ds:'說出核心機制・寫 90 秒・答不好追問 1 次',units:360,pages:2,write:90,fu:1,fuWrite:60,reread:0,thresh:80,
+    guide:'主旨,以及支撐它的關鍵機制或論證',rubric:'主旨正確、說到關鍵機制或論證,且是用自己的話;漏掉關鍵機制最多 70 分'},
+  deep:{name:'精讀',ds:'小段落,機制、前提、限制都要講・寫 2 分鐘・最多追問 2 次',units:200,pages:1,write:120,fu:2,fuWrite:90,reread:0,thresh:90,
+    guide:'機制與因果、前提假設、限制,以及和前文的關係;細節也重要',rubric:'要說明機制與因果、指出前提或限制、最好能舉例或類比;只是複述原文用語不超過 70 分'}
+};
+const SAMPLE=`多數學生複習時會重讀課本或畫重點,因為讀第二遍時內容看起來很熟悉,讓人覺得自己已經學會了。然而「熟悉」和「能回想起來」是兩件不同的事。認知心理學把主動從記憶中提取資訊的練習稱為檢索練習(retrieval practice),而許多研究指出,檢索本身就是一種強化記憶的學習活動,而不只是檢查有沒有學會的工具。
+
+這種現象常被稱為測驗效應(testing effect)。典型的實驗會讓兩組人讀同一篇文章,一組接著再讀一次,另一組則在不看原文的情況下寫下記得的內容。馬上測驗時,重讀組的表現往往不差;但隔了幾天之後,做過檢索的那一組通常記得更多。重讀的好處來得快、去得也快,檢索的好處則比較持久。
+
+一個常見的解釋是「必要難度」(desirable difficulties):當提取需要付出努力時,大腦會重建並強化通往這段記憶的線索,讓之後更容易再次找到它。因此,檢索時覺得吃力、甚至一時想不起來,並不代表方法失敗,反而可能正是學習發生的時候。
+
+不過,難度必須在可以克服的範圍內。如果材料完全沒讀懂,硬要回想只會帶來挫折與錯誤的記憶。所以實務上常搭配回饋:回想之後對照原文,找出遺漏或誤解,再試一次。費曼學習法的流程——讀、用自己的話解釋、找出卡住的地方、回頭補齊——本質上就是「檢索加回饋」的循環。`;
+
+const blank=()=>({phase:'setup',depth:'normal',title:'',text:'',file:null,blocks:null,perPage:false,chunks:[],idx:0,res:[],wipes:0,lapses:0,away:0,spent:0,chat:{},expl:{},explain:true,...prefs()});
+let S=blank();
+let PDF=null, T=null, W=null, qp={}, gradeCtl=null, quitArm=0;
+const D=()=>DEPTH[S.depth];
+
+/* ---------- storage ---------- */
+function prefs(){try{const o=JSON.parse(localStorage.getItem('feynman-read-prefs')||'{}');return{...(DEPTH[o.depth]?{depth:o.depth}:{}),...(typeof o.explain==='boolean'?{explain:o.explain}:{})}}catch{return{}}}
+function savePrefs(){try{localStorage.setItem('feynman-read-prefs',JSON.stringify({depth:S.depth,explain:S.explain}))}catch{}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
+function loadSaved(){try{const o=JSON.parse(localStorage.getItem(KEY)||'null');return o&&o.chunks?.length&&!['setup','done'].includes(o.phase)?o:null}catch{return null}}
+
+/* ---------- Claude (inside the Claude app, on the viewer's own account) ---------- */
+let AI=null, aiState='wait';
+const aiReady=(async()=>{try{AI=(await window.claude?.use?.('sample'))||null}catch{AI=null}if(aiState==='wait')aiState=AI?'on':'off';updStatus();return AI})();
+const DEAD=['not_granted','sampling_disabled','not_declared','capability_disabled','capability_removed','session_expired'];
+function errText(e){
+  const c=e?.code;
+  if(c==='not_granted')return '你沒有允許這個頁面使用 Claude。重新整理頁面,在詢問時按允許。';
+  if(c==='session_expired')return 'Claude 登入已過期,請重新登入後再開。';
+  if(DEAD.includes(c))return '這個帳號目前不能從頁面使用 Claude。';
+  if(c==='rate_limited')return 'Claude 用量暫時到上限,等一下再按重試。';
+  if(c==='invalid_json')return 'Claude 的回覆格式不對,按重試再問一次。';
+  return 'Claude 暫時沒有回應,按重試。';
+}
+function noteDead(e){if(DEAD.includes(e?.code)){aiState='dead';AI=null}}
+
+/* page images sent to Claude with the chunk they belong to */
+let IMG=null;
+aiReady.then(a=>a?.limits?.().then(l=>{IMG=l?.images||null}).catch(()=>{IMG=null}));
+const blobCache=new Map();
+const IMG_NOTE=`
+
+另附本段所在的原始頁面圖片(同一頁可能也有前後段的內容,只看和本段有關的部分)。圖、表、公式都算本段內容:出題、列要點、評分時都要一起考慮;本段提到的圖表可以拿來出題,也要用它判斷學習者對圖表的解釋對不對。`;
+function pageBlob(p){
+  if(!blobCache.has(p))blobCache.set(p,(async()=>{
+    const pg=await PDF.getPage(p);const v=pg.getViewport({scale:1});
+    const vp=pg.getViewport({scale:Math.min(3,Math.sqrt(1.15e6/(v.width*v.height)))});
+    const cv=document.createElement('canvas');cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);
+    const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
+    await pg.render({canvasContext:ctx,viewport:vp}).promise;
+    return new Promise(r=>cv.toBlob(r,'image/jpeg',.88));
+  })().catch(e=>{console.error(e);return null}));
+  return blobCache.get(p);
+}
+async function pageImages(i){
+  if(!IMG||!PDF)return null;
+  const ps=(S.chunks[i]?.pages||[]).slice(0,Math.max(1,Math.min(4,IMG.maxCount||1)));
+  const out=(await Promise.all(ps.map(pageBlob))).filter(Boolean);
+  return out.length?out:null;
+}
+async function askJSON(i,prompt,opts){
+  const imgs=await pageImages(i);
+  if(!imgs)return AI.json(prompt,opts);
+  try{return await AI.json(prompt+IMG_NOTE,{...opts,images:imgs})}
+  catch(e){if(e?.code==='images_unavailable'||e?.code==='image_rejected'){IMG=null;toast('圖片傳不過去,這次只用文字。');return AI.json(prompt,opts)}throw e}
+}
+const NOTEXT='(這頁沒有可擷取的文字,內容全部在附上的頁面圖片裡)';
+
+/* ---------- text utils ---------- */
+const CJK=/[㐀-鿿豈-﫿぀-ヿ가-힯]/;
+const units=s=>(s.match(/[㐀-鿿豈-﫿぀-ヿ가-힯]/g)||[]).length+2*(s.match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g)||[]).length;
+function clean(s){
+  return s.replace(/\r/g,'').replace(/(\w)-\n(\w)/g,'$1$2')
+    .replace(/([㐀-鿿,。、;:!?「」()])\n(?=[㐀-鿿,。、;:!?「」()])/g,'$1')
+    .replace(/[ \t]*\n[ \t]*/g,' ').replace(/[ \t ]{2,}/g,' ').trim();
+}
+const sents=p=>p.split(/(?<=[。!?!?;;])|(?<=[.!?])\s+(?=[A-Z0-9"“(\[])/).map(x=>x.trim()).filter(Boolean);
+function cutRefs(text){
+  const m=text.match(/\n\s*(References|REFERENCES|Bibliography|BIBLIOGRAPHY|參考文獻|参考文献|引用文獻)\s*\n/);
+  return m&&m.index>text.length*0.5?text.slice(0,m.index):text;
+}
+function joinPiece(a,b,np){return a?a+(np?'\n\n':(CJK.test(a.slice(-1))&&CJK.test(b[0])?'':' '))+b:b}
+function makeChunks(blocks,target){
+  const pieces=[];
+  for(const b of blocks){
+    if(units(b.t)>target*1.3)sents(b.t).forEach((s,i)=>pieces.push({t:s,p:b.p,np:i===0}));
+    else pieces.push({t:b.t,p:b.p,np:true});
+  }
+  const out=[];let cur=null;
+  for(const pc of pieces){
+    const u=units(pc.t);
+    if(cur&&cur.u+u>target*1.25&&cur.u>=target*.45){out.push(cur);cur=null}
+    if(!cur)cur={t:'',u:0,pages:[]};
+    cur.t=joinPiece(cur.t,pc.t,pc.np);cur.u+=u;
+    if(pc.p&&!cur.pages.includes(pc.p))cur.pages.push(pc.p);
+  }
+  if(cur){if(out.length&&cur.u<target*.3){const l=out[out.length-1];l.t=joinPiece(l.t,cur.t,true);l.u+=cur.u;cur.pages.forEach(p=>l.pages.includes(p)||l.pages.push(p))}else out.push(cur)}
+  return out.map(c=>({t:c.t,pages:c.pages}));
+}
+function buildChunks(){
+  const target=D().units;
+  if(S.blocks){
+    const isPdf=S.file?.kind==='pdf';
+    if(S.perPage){
+      const maxP=D().pages,out=[];let cur=null;
+      const flush=()=>{if(cur){out.push({t:cur.t,pages:cur.pages});cur=null}};
+      for(const b of S.blocks){
+        const u=units(b.t);
+        if(u<8&&!isPdf)continue;
+        if(u>target*2){flush();out.push(...makeChunks([b],target));continue}
+        const w=Math.max(u,60);
+        if(cur&&(cur.pages.length>=maxP||cur.u+w>target*1.2))flush();
+        if(!cur)cur={t:'',u:0,pages:[]};
+        if(b.t)cur.t=joinPiece(cur.t,b.t,true);
+        cur.u+=w;cur.pages.push(b.p);
+      }
+      flush();return out;
+    }
+    return makeChunks(S.blocks.filter(b=>units(b.t)>=8),target);
+  }
+  const blocks=cutRefs(S.text||'').split(/\n\s*\n/).map(t=>({t:clean(t),p:null})).filter(b=>b.t);
+  return makeChunks(blocks,target);
+}
+
+/* ---------- prompts ---------- */
+const cut=(s,n)=>{s=String(s||'').replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n)+'…':s};
+function earlier(i,withAnswers){
+  const out=[];
+  for(let k=Math.max(0,i-6);k<i;k++){
+    const r=S.res[k];if(!r?.q)continue;
+    let s=`第 ${k+1} 段|題目:${cut(r.q,120)}|要點:${(r.points||[]).map(p=>cut(p,60)).join(';')}`;
+    if(withAnswers&&r.rounds?.length)s+=`\n  學習者寫過:`+r.rounds.map(x=>`「${cut(x.a,280)||'(空白)'}」`).join(' / ');
+    out.push(s);
+  }
+  return out.length?out.join('\n'):'';
+}
+function qPrompt(i){
+  const d=D(),c=S.chunks[i],prev=earlier(i,false);
+  return `你是一位使用費曼學習法的家教。學習者正依序逐段閱讀一份文件,剛讀完第 ${i+1}/${S.chunks.length} 段。作答時原文和頁面圖仍然看得到(開卷),但要在限時內不停筆、用自己的話打字回答。
+閱讀深度:${d.name}(重點:${d.guide})。
+
+先判斷這段有沒有可以考的實質內容。封面或標題頁、課號/作者/日期/單位、只列標題的目錄或大綱、致謝、空白頁、只有「Q&A」「Thank you」之類的頁面,都算沒有。只要有任何可以解釋的概念、定義、論點、方法、數據或圖表,就算有。
+沒有實質內容時只回 JSON:{"skip":true,"reason":"一句話說這頁是什麼,繁體中文"},不要出題。
+
+有實質內容時,請出「一題」,要求學習者用自己的話解釋這段的核心內容,就像在教一個聰明但沒讀過這份文件的高中生。
+- 題目要具體,指向這段最重要的概念或論證${S.depth==='deep'?',可以要求說明機制、前提或限制':',不要問細枝末節的數字或人名'}。
+- 一到兩句,繁體中文;專有名詞可以保留原文。
+- 因為是開卷,不要問照抄原文就能回答的問題(例如「定義是什麼」「列出步驟」);要考理解:為什麼這樣做、怎麼運作、拿一個很小的例子走一遍、和別的方法差在哪、改變某個條件會怎樣。
+- 不要重複前面段落已經問過的題目或角度。這段如果延續前文,就問「這段新增了什麼」:新的論點、證據、條件、例外,或它和前文的關係。
+另外列出這段 2 到 5 個關鍵要點,作為之後評分的依據(每點一句,繁體中文)。要點只放這段新出現的內容,前面段落要點已經涵蓋的不要再列。
+
+題目和要點裡的數學式一律用 LaTeX:行內用 $...$,獨立一行用 $$...$$。不要用 Unicode 符號拼湊上下標或分數。
+只回 JSON,格式:{"skip":false,"question":"…","points":["…","…"]}
+
+文件標題:${S.title||'(未命名)'}
+${prev?'前面段落已經問過的題目與要點:\n'+prev+'\n\n':''}本段原文:
+"""
+${c.t.slice(0,6000)||NOTEXT}
+"""`;
+}
+function gPrompt(i,q,a,left){
+  const d=D(),c=S.chunks[i],r=S.res[i],prev=earlier(i,true);
+  const hist=r.rounds.map((x,k)=>`問${k+1}:${x.q}\n答${k+1}:${x.a||'(空白)'}\n(得分 ${x.score})`).join('\n\n');
+  const fuRule=left>0
+    ?`若 score < ${d.thresh},針對最關鍵的缺口提出「一個」費曼式追問(例如:為什麼會這樣?如果拿掉某條件會怎樣?舉個例子?用一個生活類比說明?),一到兩句,不要直接透露答案,也不要追問學習者已經答過的點;否則 follow_up 為空字串。`
+    :'follow_up 一律為空字串。';
+  return `你是費曼學習法的家教,要批改學習者「用自己的話」寫的解釋。學習者是開卷作答(原文和頁面圖看得到),在限時壓力下打字(一停筆文字就會被清空),所以不要因錯字、口語或句子不完整扣分,只評理解。照抄或只改幾個字的原文不算理解:own_words 給低分,score 不超過 60。
+閱讀深度:${d.name}。評分標準:${d.rubric}。
+
+本段原文:
+"""
+${c.t.slice(0,6000)||NOTEXT}
+"""
+本段關鍵要點:${(r.points||[]).join(';')}
+${prev?'\n前面段落的題目與學習者寫過的內容(背景,不評分):\n'+prev+'\n':''}${hist?'\n本段之前幾輪的問答:\n'+hist+'\n':''}
+本輪問題:${q}
+本輪回答:
+"""
+${a}
+"""
+
+請評本輪回答。評分原則:
+- 只要求回答「本輪問題」;題目沒問到的東西,不算缺漏。
+- 學習者在前面段落或本段前幾輪已經正確寫過的內容,視為已經理解:不要因為這輪沒有重寫而扣分,也不要列成 gap 或拿來追問。
+- 追問輪的回答,要和本段前幾輪合起來判斷理解程度。
+- 判斷對錯前,先回頭對照原文和頁面圖確認。只有確定和原文矛盾時才算錯。
+- 意思正確就算對:用詞、順序、舉的例子和原文不同都可以,不要求用原文的術語。
+- 不確定學習者的意思時,用對學習者有利的解讀。
+- feedback 和 gap 指出錯誤時,要引用學習者寫的那句話,再說明原文怎麼說。不要指出學習者沒寫過的錯誤。
+${fuRule}
+feedback 用繁體中文兩三句,具體:先說哪裡對,再說缺什麼或哪裡錯。gap 是本輪問題範圍內最關鍵的誤解或遺漏,一句;沒有就空字串。
+feedback、gap、follow_up 裡的數學式一律用 LaTeX:行內用 $...$,獨立一行用 $$...$$。不要用 Unicode 符號拼湊上下標或分數。
+只回 JSON:{"score":0到100的整數,"accuracy":0到10,"coverage":0到10,"own_words":0到10,"feedback":"…","gap":"…","follow_up":"…"}`;
+}
+async function askQuestion(i){
+  if(!AI)throw{code:aiState==='dead'?'not_granted':'upstream_error'};
+  const r=await askJSON(i,qPrompt(i),{modelTier:"quick"});
+  if(r&&r.skip===true)return{skip:true,reason:String(r.reason||'沒有要考的內容')};
+  if(!r||typeof r.question!=='string'||!r.question.trim())throw{code:'invalid_json'};
+  return{q:r.question.trim(),points:Array.isArray(r.points)?r.points.map(String).slice(0,6):[]};
+}
+function ensureQuestion(i){
+  if(i>=S.chunks.length||S.res[i]?.q||S.res[i]?.skip)return Promise.resolve();
+  if(!qp[i])qp[i]=askQuestion(i).then(r=>{if(r.skip)exCtl[i]?.abort();S.res[i]=r.skip?{skip:true,reason:r.reason,rounds:[]}:{q:r.q,points:r.points,rounds:[]};save()},e=>{delete qp[i];noteDead(e);throw e});
+  return qp[i];
+}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+async function grade(i,q,a,left,signal){
+  if(!a.trim())return{score:0,accuracy:0,coverage:0,own_words:0,feedback:'這一輪沒有留下任何文字。下一次先寫一句最粗略的版本,再慢慢補。',gap:'',follow_up:left>0?'換個方式:先只用一句話說,這段到底在講什麼?':''};
+  if(!AI)throw{code:'not_granted'};
+  const r=await askJSON(i,gPrompt(i,q,a,left),{signal,cache:false,...OPUS,effort:'medium'});
+  if(!r||!Number.isFinite(+r.score))throw{code:'invalid_json'};
+  const n=(v,m)=>v==null||!Number.isFinite(+v)?null:clamp(Math.round(+v),0,m);
+  return{score:n(r.score,100),accuracy:n(r.accuracy,10),coverage:n(r.coverage,10),own_words:n(r.own_words,10),feedback:String(r.feedback||''),gap:String(r.gap||''),follow_up:left>0?String(r.follow_up||''):''};
+}
+
+/* ---------- header ---------- */
+function chunkScore(r){if(!r?.rounds?.length)return null;return Math.round(r.rounds.reduce((s,x)=>s+x.score,0)/r.rounds.length)}
+function pips(){
+  const el=$('#pips');
+  $('#quit').hidden=['setup','done'].includes(S.phase);
+  if(S.phase==='setup'){el.innerHTML='';return}
+  el.innerHTML=S.chunks.map((_,k)=>{const sc=chunkScore(S.res[k]);const done=k<S.idx||S.phase==='done';
+    const c=k===S.idx&&S.phase!=='done'?'now':done&&sc!=null?(sc<50?'lo':sc<75?'mid':'hi'):'';return `<i class="${c}"></i>`}).join('');
+}
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200)}
+
+/* ---------- SETUP ---------- */
+function renderSetup(){
+  S.phase='setup';pips();
+  const saved=loadSaved();
+  $('#main').innerHTML=`<div class="wrap narrow">
+  <h1>讀完就闔上,<span class="mark">講給自己聽</span></h1>
+  <p class="lede">每段先讀 ${READ} 秒,再看著原文、用自己的話回答 Claude 的問題;看不懂可以隨時問 Claude。打字不能停,停 ${GRACE} 秒文字就清空。只能往前,不能跳段。</p>
+  ${saved?`<div class="file"><b>上次讀到:${esc(saved.title||'未命名')}・第 ${saved.idx+1}/${saved.chunks.length} 段</b>${saved.file?.kind==='pdf'?`<button id="resume" class="ink">繼續</button><button id="repdf">重新選 PDF 繼續</button><input id="fi2" type="file" accept=".pdf,application/pdf" hidden>`:'<button id="resume" class="ink">繼續</button>'}<button id="drop" class="ghost">捨棄</button></div>`:''}
+  ${S.file?`<div class="file"><b>${esc(S.file.name)}</b><span class="small">${esc(S.file.info)}</span><button id="rmfile" class="ghost">移除</button></div>`
+   :`<textarea id="src" spellcheck="false" placeholder="貼上論文內文,或把 PDF/PPTX 拖進來。段落之間空一行。">${esc(S.text)}</textarea>`}
+  <div class="row" style="margin-top:8px"><button id="pick">選 PDF / PPTX / TXT</button>${S.file?'':'<button id="demo" class="ghost">放範例試試</button>'}<span class="small" id="busy"></span><input id="fi" type="file" accept=".pdf,.pptx,.txt,.md,application/pdf" hidden></div>
+  <div class="seg" role="radiogroup" aria-label="閱讀深度">${Object.entries(DEPTH).map(([k,d])=>`<button role="radio" data-k="${k}" aria-checked="${S.depth===k}">${d.name}</button>`).join('')}</div>
+  <p class="small" id="dds">${D().ds}</p>
+  <label class="row chk"><input id="exo" type="checkbox" ${S.explain?'checked':''}> 每段附上 Claude 的解釋(Opus,中文簡明寫法)</label>
+  <div class="row" style="margin-top:18px"><button id="start" class="go">開始閱讀</button><span id="est"></span></div>
+  <p class="status" id="st"></p>
+  </div>`;
+  const on=(id,ev,fn)=>{const el=$(id);if(el)el.addEventListener(ev,fn)};
+  on('#src','input',e=>{S.text=e.target.value;updEst()});
+  document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{S.depth=b.dataset.k;document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-checked',x===b));$('#dds').textContent=D().ds;savePrefs();updEst()});
+  on('#exo','change',e=>{S.explain=e.target.checked;savePrefs()});
+  on('#pick','click',()=>$('#fi').click());
+  on('#fi','change',e=>e.target.files[0]&&loadFile(e.target.files[0]));
+  on('#demo','click',()=>{S.text=SAMPLE;S.title='範例:檢索練習與長期記憶';$('#src').value=SAMPLE;updEst()});
+  const m=$('#main');
+  m.ondragover=e=>{e.preventDefault();$('#src')?.classList.add('over')};
+  m.ondragleave=()=>$('#src')?.classList.remove('over');
+  m.ondrop=e=>{e.preventDefault();$('#src')?.classList.remove('over');const f=e.dataTransfer.files[0];f&&S.phase==='setup'&&loadFile(f)};
+  on('#rmfile','click',()=>{S.file=null;S.blocks=null;PDF=null;renderSetup()});
+  on('#start','click',start);
+  on('#resume','click',()=>{Object.assign(S,saved);PDF=null;resume()});
+  on('#repdf','click',()=>$('#fi2').click());
+  on('#fi2','change',async e=>{const f=e.target.files[0];if(!f)return;
+    try{const doc=await openPdf(f);if(f.name!==saved.file.name)toast('檔名和上次不同,頁面圖可能對不上。');Object.assign(S,saved);PDF=doc;resume()}
+    catch(err){console.error(err);toast('讀取檔案失敗:'+(err.message||err));busy('')}});
+  on('#drop','click',()=>{try{localStorage.removeItem(KEY)}catch{};renderSetup()});
+  updEst();
+}
+function updEst(){
+  const el=$('#est');if(!el)return;
+  const n=buildChunks().length,d=D();
+  const per=READ+d.write+12+d.fu*.6*(d.fuWrite+d.reread+12);
+  el.textContent=n?`共 ${n} 段・約 ${Math.max(1,Math.round(n*per/60))} 分鐘`:'';
+  updStatus();
+}
+function updStatus(){
+  const st=$('#st'),b=$('#start');if(!st||!b)return;
+  const n=$('#est')?.textContent;
+  st.className='status';
+  if(aiState==='wait'){st.textContent='連線 Claude 中…';b.disabled=true;return}
+  if(aiState!=='on'){st.className='status bad';st.textContent=aiState==='dead'?'這個頁面沒有取得使用 Claude 的權限。重新整理頁面,在詢問時按允許。':'這個頁面要在 Claude App 或 claude.ai 裡開啟,才能出題和批改。';b.disabled=true;return}
+  st.textContent='出題和批改使用你自己的 Claude 帳號,第一次開始時會詢問是否允許。';
+  b.disabled=!n;
+}
+
+/* ---------- file loading ---------- */
+const scriptP={};
+const loadScript=src=>scriptP[src]||(scriptP[src]=new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{delete scriptP[src];no(new Error('無法載入解析器'))};document.head.append(s)}));
+function busy(m){const b=$('#busy');if(b)b.textContent=m}
+async function loadFile(f){
+  const ext=(f.name.split('.').pop()||'').toLowerCase();
+  try{
+    if(ext==='pdf')await loadPdf(f);
+    else if(ext==='pptx')await loadPptx(f);
+    else if(['txt','md','markdown'].includes(ext)||f.type.startsWith('text/')){S.text=await f.text();S.file=null;S.blocks=null;PDF=null;S.title=f.name.replace(/\.[^.]+$/,'')}
+    else{toast('只支援 PDF、PPTX、TXT、MD');return}
+    renderSetup();
+  }catch(e){console.error(e);toast('讀取檔案失敗:'+(e.message||e));busy('')}
+}
+function idb(){return new Promise((ok,no)=>{const r=indexedDB.open('feynman-read',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+async function idbPut(v){try{const db=await idb();await new Promise((ok,no)=>{const t=db.transaction('f','readwrite');t.objectStore('f').put(v,'pdf');t.oncomplete=ok;t.onerror=()=>no(t.error)})}catch(e){console.warn(e)}}
+async function idbGet(){try{const db=await idb();return await new Promise((ok,no)=>{const q=db.transaction('f').objectStore('f').get('pdf');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})}catch{return null}}
+async function openPdfData(buf){
+  busy('載入 PDF 解析器…');
+  await loadScript(PDFW);await loadScript(PDFJS);
+  blobCache.clear();
+  return window.pdfjsLib.getDocument({data:new Uint8Array(buf),isEvalSupported:false}).promise;
+}
+async function openPdf(f){
+  const buf=await f.arrayBuffer();
+  idbPut({name:f.name,size:f.size,buf:buf.slice(0)});
+  return openPdfData(buf);
+}
+async function restorePdf(){
+  if(PDF||S.file?.kind!=='pdf')return true;
+  const r=await idbGet();
+  if(!r||r.name!==S.file.name)return false;
+  try{PDF=await openPdfData(r.buf.slice(0));return true}catch(e){console.error(e);return false}
+}
+async function loadPdf(f){
+  const doc=await openPdf(f);
+  const blocks=[];let stop=false;
+  for(let i=1;i<=doc.numPages&&!stop;i++){
+    busy(`解析第 ${i} / ${doc.numPages} 頁…`);
+    const tc=await (await doc.getPage(i)).getTextContent();
+    let s='';for(const it of tc.items){s+=it.str;if(it.hasEOL)s+='\n'}
+    if(i>doc.numPages*.5){const m=s.match(/(^|\n)\s*(References|REFERENCES|Bibliography|BIBLIOGRAPHY|參考文獻|参考文献)\s*(\n|$)/);if(m){s=s.slice(0,m.index);stop=true}}
+    blocks.push({t:clean(s),p:i});
+  }
+  const med=blocks.map(b=>units(b.t)).sort((a,b)=>a-b)[blocks.length>>1];
+  const noText=blocks.every(b=>units(b.t)<8);
+  PDF=doc;S.blocks=blocks;S.perPage=med<300;
+  S.file={name:f.name,kind:'pdf',info:`${doc.numPages} 頁・${S.perPage?'簡報:依深度把幾頁合成一段':'論文:依字數分段'}・附原頁面圖${noText?'・沒有文字,全靠看圖':''}`};
+  S.title=f.name.replace(/\.pdf$/i,'');
+}
+async function loadPptx(f){
+  busy('載入 PPTX 解析器…');
+  await loadScript(JSZ);
+  const zip=await window.JSZip.loadAsync(f);
+  const names=Object.keys(zip.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>+a.match(/\d+/)[0]-+b.match(/\d+/)[0]);
+  const blocks=[];
+  for(const [k,n] of names.entries()){
+    const x=new DOMParser().parseFromString(await zip.file(n).async('string'),'application/xml');
+    const paras=[...x.getElementsByTagNameNS('*','p')].map(p=>[...p.getElementsByTagNameNS('*','t')].map(t=>t.textContent).join('').trim()).filter(Boolean);
+    if(paras.length)blocks.push({t:paras.join('\n'),p:k+1});
+  }
+  if(!blocks.length)throw new Error('簡報裡找不到文字');
+  PDF=null;S.blocks=blocks;S.perPage=true;
+  S.file={name:f.name,kind:'pptx',info:`${names.length} 張投影片・依深度把幾張合成一段・只有文字(要看圖請匯出成 PDF)`};
+  S.title=f.name.replace(/\.pptx$/i,'');
+}
+
+/* ---------- flow ---------- */
+function errBox(where,e,retry){
+  where.innerHTML=`<div class="err"><p id="em"></p><div class="row">${DEAD.includes(e?.code)?'':'<button id="retry" class="go">重試</button>'}<button id="bail" class="ghost">結束並看分數</button></div></div>`;
+  $('#em').textContent=errText(e);
+  const r=$('#retry');if(r)r.onclick=retry;
+  $('#bail').onclick=goDone;
+}
+async function start(){
+  S.chunks=buildChunks();if(!S.chunks.length)return;
+  if(!S.title)S.title=(S.text.trim().split('\n')[0]||'').slice(0,30);
+  S.idx=0;S.res=[];S.wipes=0;S.lapses=0;S.away=0;S.spent=0;S.chat={};S.expl={};qp={};ep={};
+  if(!S.file)S.blocks=null;
+  ensureExpl(0);ensureQuestion(0).catch(()=>{});
+  goRead(READ);
+}
+async function resume(){
+  qp={};ep={};
+  if(S.file?.kind==='pdf'&&!PDF){
+    $('#main').innerHTML='<div class="wrap narrow"><div class="phase"><span class="waitdot"></span><span class="lab">載入上次的 PDF…</span></div></div>';
+    if(!(await restorePdf()))toast('這個瀏覽器裡找不到上次的 PDF,頁面圖會缺。回首頁可以重新選擇同一份 PDF。');
+  }
+  if(S.res[S.idx]?.rounds?.length)goFb();else goRead(READ);
+}
+const slideMode=c=>!!(PDF&&S.perPage&&c.pages?.length);
+function srcBlock(c){
+  if(slideMode(c))return '<div class="pages" id="pg"></div><details class="raw"><summary>抽出的文字</summary><p class="text" id="tx"></p></details>';
+  return `<p class="text" id="tx"></p>${PDF&&c.pages?.length?'<div class="pages" id="pg"></div>':''}`;
+}
+function srcHTML(c){return slideMode(c)?`<div class="src">${srcBlock(c)}${exHTML()}</div>`:`<div class="src">${exHTML()}${srcBlock(c)}</div>`}
+function fillSrc(c){
+  const two=!!(PDF&&c.pages?.length);
+  $('#tx').textContent=c.t||(two?'這頁沒有文字,內容請看頁面圖。':'這頁沒有文字。重新選擇同一份 PDF 才看得到頁面圖。');
+  if(two)renderPages(c.pages);
+}
+function goRead(sec){
+  S.phase='read';save();pips();
+  const c=S.chunks[S.idx],two=!!(PDF&&c.pages?.length);
+  $('#main').innerHTML=`<div class="tbar"><i id="tb"></i></div><div class="wrap">
+   <div class="phase"><span class="num" id="cd">${sec}</span><span class="lab" id="lb">秒・閱讀<br>第 ${S.idx+1} / ${S.chunks.length} 段</span></div>
+   ${slideMode(c)
+     ?`<div class="reader ${S.explain?'two':''}"><div>${srcBlock(c)}</div>${S.explain?`<div>${exHTML()}</div>`:''}</div>`
+     :`<div class="reader ${two?'two':''}"><p class="text" id="tx"></p>${two?'<div class="pages" id="pg"></div>':''}</div>${exHTML()}`}
+   <div class="row" style="margin-top:18px"><button id="done" class="ink">讀完了,開始回答</button><button id="more">再給我 15 秒</button><span class="small">回答時原文還看得到</span></div>
+   <div id="eb"></div>
+   ${askHTML()}
+  </div>`;
+  fillSrc(c);
+  ensureExpl(S.idx);if(S.expl?.[S.idx]&&!ep[S.idx])ensureExpl(S.idx+1);showEx(S.idx);
+  $('#main').scrollTop=0;
+  T={kind:'read',t0:now(),dur:sec*1000,paused:0};
+  $('#done').onclick=endRead;
+  $('#more').onclick=()=>{if(T?.kind==='read')T.dur+=15000};
+  bindAsk();
+  const idx=S.idx,mine=T;
+  ensureQuestion(idx).then(()=>{
+    if(!S.res[idx]?.skip||T!==mine)return;
+    T.dur=Math.min(T.dur,now()-T.t0+5000);
+    $('#lb').textContent=`不出題:${S.res[idx].reason}。5 秒後跳下一段`;
+    ensureQuestion(idx+1).catch(()=>{});
+    ensureExpl(idx+1);
+  }).catch(()=>{});
+}
+function nextChunk(){if(S.idx+1>=S.chunks.length)goDone();else{S.idx++;goRead(READ)}}
+async function renderPages(pages){
+  const box=$('#pg');if(!box||!PDF)return;
+  for(const p of pages.slice(0,4)){
+    try{
+      const pg=await PDF.getPage(p);const v1=pg.getViewport({scale:1});
+      const sc=(box.clientWidth||600)/v1.width*(window.devicePixelRatio||1);
+      const vp=pg.getViewport({scale:sc});const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
+      if(!box.isConnected)return;box.append(cv);
+      await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+    }catch(e){console.error(e)}
+  }
+}
+async function endRead(){
+  if(!T||T.kind!=='read')return;
+  chatCtl?.abort();
+  S.spent+=Math.min(now()-T.t0,T.dur);T=null;
+  const b=$('#done');if(b)b.disabled=true;
+  const wait=async()=>{
+    if(S.res[S.idx]?.skip){nextChunk();return}
+    if(!S.res[S.idx]?.q){$('#cd').innerHTML='<span class="waitdot"></span>';$('#lb').innerHTML='出題中…<br>先想想:這段最重要的是哪一句?';$('#eb').innerHTML=''}
+    try{await ensureQuestion(S.idx);S.res[S.idx]?.skip?nextChunk():goWrite()}catch(e){errBox($('#eb'),e,wait)}
+  };
+  wait();
+}
+function goWrite(){
+  const r=S.res[S.idx],k=r.rounds.length,d=D(),c=S.chunks[S.idx];
+  const q=k===0?r.q:r.rounds[k-1].follow_up;
+  const dur=(k===0?d.write:d.fuWrite)*1000;
+  S.phase='write';pips();
+  $('#main').innerHTML=`<div class="tbar"><i id="tb"></i></div><div class="wrap"><div class="wgrid">
+   <p class="q wq"><small>${k===0?`第 ${S.idx+1} 段・用自己的話解釋`:`追問 ${k} / ${d.fu}`}</small><span id="qq"></span></p>
+   ${srcHTML(c)}
+   <section class="ww">
+    <div class="pad" id="pad"><textarea id="ans" spellcheck="false" placeholder="直接開始打,不要停。可以看原文,但要用自己的話。" aria-label="你的回答"></textarea></div>
+    <div class="meters">
+     <span class="num" id="tl"></span><div class="mt time"><i id="tm"></i></div>
+     <span class="num" id="il" style="font-size:18px"></span><div class="mt"><i id="im"></i></div>
+    </div>
+    <div class="row" style="margin-top:16px"><button id="sub" class="ink" disabled>我說完了</button><span class="small">過半時間後才能提早交;看原文時捲動或點一下也算在動</span></div>
+   </section>
+  </div></div>`;
+  fillSrc(c);showEx(S.idx);
+  $('#qq').textContent=q;math($('#qq'));
+  const ta=$('#ans');
+  W={t0:now(),dur,last:now()+3000,q};
+  const bump=()=>{if(W)W.last=now()};
+  ['input','keydown','compositionstart','compositionupdate','compositionend'].forEach(ev=>ta.addEventListener(ev,bump));
+  ta.addEventListener('paste',e=>{e.preventDefault();toast('不能貼上,請用自己的話打。')});
+  ta.addEventListener('drop',e=>e.preventDefault());
+  const src=$('.wgrid .src');['scroll','pointerdown','touchmove','wheel'].forEach(ev=>src.addEventListener(ev,bump,{passive:true}));
+  $('#main').addEventListener('scroll',bump,{passive:true});
+  $('#sub').onclick=submit;
+  T={kind:'write'};
+  ta.focus();
+}
+function submit(){
+  if(!W)return;
+  const a=$('#ans').value.trim();S.spent+=Math.min(now()-W.t0,W.dur);const q=W.q;W=null;T=null;
+  document.documentElement.style.setProperty('--d','0');
+  goGrade(q,a);
+}
+async function goGrade(q,a){
+  S.phase='grade';pips();
+  const i=S.idx,r=S.res[i],left=D().fu-r.rounds.length;
+  $('#main').innerHTML=`<div class="wrap"><div class="phase"><span class="waitdot"></span><span class="lab" id="gl">批改中…</span></div>
+   <p class="q" id="gq"></p><div class="ans" id="ga"></div><div id="eb"></div></div>`;
+  $('#gq').textContent=q;$('#ga').textContent=a||'(空白)';math($('#gq'));math($('#ga'));
+  const t0=now();
+  const iv=setInterval(()=>{const gl=$('#gl');if(gl)gl.textContent=`批改中… ${Math.round((now()-t0)/1000)} 秒`},500);
+  gradeCtl=new AbortController();
+  try{
+    const g=await grade(i,q,a,left,gradeCtl.signal);
+    r.rounds.push({q,a,...g});save();goFb();
+  }catch(e){
+    if(e?.code==='cancelled')return;
+    noteDead(e);$('#gl').textContent='批改失敗';errBox($('#eb'),e,()=>goGrade(q,a));
+  }finally{clearInterval(iv);gradeCtl=null}
+}
+function goFb(){
+  S.phase='fb';save();pips();
+  const i=S.idx,r=S.res[i],d=D(),x=r.rounds[r.rounds.length-1];
+  const fu=d.fu-(r.rounds.length-1)>0&&x.follow_up?x.follow_up:'';
+  const last=i===S.chunks.length-1;
+  if(!fu){ensureQuestion(i+1).catch(()=>{});ensureExpl(i+1)}
+  const sub=(l,v)=>v==null?'':`<div class="sb"><span>${l}</span><div class="mt"><i style="width:${v*10}%"></i></div><span class="num">${v}</span></div>`;
+  $('#main').innerHTML=`<div class="wrap"><div class="grid">
+   <section>
+    <p class="small">第 ${i+1} / ${S.chunks.length} 段・${r.rounds.length===1?'第一次回答':'追問 '+(r.rounds.length-1)}</p>
+    <div class="score ${x.score<60?'lo':''}">${x.score}</div>
+    <div class="subs">${sub('正確性',x.accuracy)}${sub('完整度',x.coverage)}${sub('自己的話',x.own_words)}</div>
+    <div class="ans" id="ya"></div>
+    ${apHTML(x)}
+   </section>
+   <section>
+    <p class="fbx" id="fbt"></p>
+    ${x.gap?'<div class="gap" id="gp"></div>':''}
+    ${fu?`<div class="fu"><span class="small">追問 ${r.rounds.length} / ${d.fu}</span><p class="q" id="fq"></p></div>
+      <div class="row"><button id="nx" class="go">回答追問</button><button id="sk" class="ghost">跳過追問</button></div>`
+     :`<h2 style="margin-top:18px">這段的要點</h2><ul class="pts">${(r.points||[]).map(p=>`<li>${esc(p)}</li>`).join('')}</ul>
+      <p>本段得分 <b class="num" style="font-size:22px">${chunkScore(r)}</b></p>
+      <div class="row"><button id="nx" class="go">${last?'看總結':'下一段 →'}</button><span class="small">Enter</span></div>`}
+    ${exHTML()}
+    ${askHTML()}
+   </section></div></div>`;
+  $('#ya').textContent=x.a||'(空白)';
+  $('#fbt').textContent=x.feedback||'';
+  if(x.gap)$('#gp').textContent=x.gap;
+  if(fu)$('#fq').textContent=fu;
+  bindAppeal(i,x,d.fu-(r.rounds.length-1));
+  mathAll();
+  $('#main').scrollTop=0;
+  const leave=f=>()=>{chatCtl?.abort();apCtl?.abort();f()};
+  $('#nx').onclick=leave(fu?goWrite:nextChunk);
+  const sk=$('#sk');if(sk)sk.onclick=()=>{x.follow_up='';save();goFb()};
+  bindAsk();showEx(i);
+  $('#nx').focus();
+}
+
+/* ---------- ask Claude about the current chunk ---------- */
+let chatCtl=null;
+function askHTML(){
+  return `<div class="ask"><h2>有問題?問 Claude</h2><div id="chat"></div>
+   <form id="askf" class="row"><input id="askq" type="text" autocomplete="off" placeholder="${S.phase==='read'?'例如:這一步為什麼要這樣做?(問的時候計時暫停)':'例如:我哪裡想錯了?舉個例子給我看'}" aria-label="問 Claude"><button class="ink" id="asks">問</button></form></div>`;
+}
+function renderChat(){
+  const box=$('#chat');if(!box)return;
+  const list=S.chat[S.idx]||[];
+  box.innerHTML=list.map(()=>'<div class="cq"></div><div class="ca"></div>').join('');
+  const qs=box.querySelectorAll('.cq'),as=box.querySelectorAll('.ca');
+  list.forEach((m,k)=>{qs[k].textContent=m.q;as[k].textContent=m.a||m.err||'思考中…';math(qs[k]);math(as[k])});
+}
+function bindAsk(){
+  renderChat();
+  $('#askf').onsubmit=e=>{e.preventDefault();const v=$('#askq').value.trim();if(!v||chatCtl)return;$('#askq').value='';askClaude(v)};
+}
+function chatIntro(i){
+  const c=S.chunks[i],prev=earlier(i,false),r=S.res[i];
+  return `你是學習者的家教。學習者正在逐段閱讀「${S.title||'一份文件'}」,現在在第 ${i+1}/${S.chunks.length} 段,對這段有問題想問你。
+用繁體中文回答:先直接回答,需要時再拿一個很小的具體例子說明。如果是演算法、證明或公式,用編號步驟走過例子。整體控制在 3 到 8 句。
+${STE}
+
+${r?.rounds?.length?'學習者剛才的問答:\n'+r.rounds.map(x=>`問:${x.q}\n答:${cut(x.a,400)||'(空白)'}\n回饋:${x.feedback}`).join('\n')+'\n':''}${prev?'前面段落:\n'+prev+'\n':''}
+本段原文:
+"""
+${c.t.slice(0,6000)||NOTEXT}
+"""`;
+}
+async function askClaude(q){
+  const i=S.idx,list=(S.chat[i]=S.chat[i]||[]),item={q,a:''};
+  const hist=list.filter(m=>m.a);list.push(item);renderChat();
+  const el=[...document.querySelectorAll('#chat .ca')].pop();
+  if(T?.kind==='read'&&!T.paused)T.paused=now();
+  const turns=[{role:'user',content:chatIntro(i)}];
+  for(const m of hist)turns.push({role:'user',content:m.q},{role:'assistant',content:m.a});
+  turns.push({role:'user',content:q});
+  chatCtl=new AbortController();
+  const opts={signal:chatCtl.signal,cache:false,...OPUS,onText:({text})=>{item.a=text;if(el?.isConnected){el.textContent=text;math(el)}}};
+  try{
+    const res=await askText(i,turns,opts);
+    item.a=res.text;
+  }catch(e){
+    item.a=e?.text||'';
+    if(e?.code!=='cancelled'){noteDead(e);if(!item.a)item.err=errText(e)}
+    if(!item.a){list.splice(list.indexOf(item),1)}
+  }finally{
+    chatCtl=null;
+    if(T?.kind==='read'&&T.paused){T.t0+=now()-T.paused;T.paused=0}
+    save();if(S.idx===i)renderChat();
+    if(item.err&&!list.includes(item)&&S.idx===i){const b=$('#chat');if(b){const d=document.createElement('p');d.className='small';d.textContent=item.err;b.append(d)}}
+  }
+}
+/* ---------- Claude's explanation of each chunk (on by default) ---------- */
+const STE=`寫作規範(參考 ASD-STE100 簡化技術英文的規則,套用在繁體中文):
+1. 一句只講一件事。說明句不超過 25 個字,步驟句不超過 20 個字。
+2. 用主動語態,寫出明確的主詞。例如寫「演算法選出成本最低的集合」,不要寫「成本最低的集合被選出」。
+3. 一個概念只用一個名稱。術語第一次出現時用一句話定義,之後不換說法。專有名詞保留原文,第一次出現時在括號附中文。
+4. 不用模糊的詞(例如「大概」「一些」「相當」「之類」),不用成語和比喻性說法。原文本身不確定時,明確寫出哪裡不確定。
+5. 步驟用「1.」「2.」編號,一步只寫一個動作,依實際順序。
+6. 每個段落只講一個主題,最多 5 句。
+7. 不用 Markdown 標題、粗體或表格;只可以用編號和「-」列點。
+8. 數學式一律用 LaTeX:行內用 $...$,獨立一行用 $$...$$。不要用 Unicode 符號拼湊上下標或分數。`;
+const OPUS={model:'claude-opus-5-5',modelTier:'complex'};
+let ep={},exCtl={};
+const stopExpl=()=>{Object.values(exCtl).forEach(c=>c.abort())};
+async function askText(i,input,opts){
+  if(!AI)throw{code:'not_granted'};
+  const imgs=await pageImages(i);
+  if(!imgs)return AI(input,opts);
+  try{return await AI(input,{...opts,images:imgs})}
+  catch(e){if(e?.code==='images_unavailable'||e?.code==='image_rejected'){IMG=null;return AI(input,opts)}throw e}
+}
+function explPrompt(i){
+  const c=S.chunks[i],prev=earlier(i,false);
+  return `你是技術教材的解說員。學習者正在逐段閱讀「${S.title||'一份文件'}」,現在在第 ${i+1}/${S.chunks.length} 段。請用繁體中文解釋這段,讓沒讀過的人也能看懂。
+
+${STE}
+
+寫得短。依序寫下面幾部分,沒有的部分就略過,每部分用標籤開頭:
+重點:這段在講什麼,1 句。
+關鍵:最多 3 點,每點一句(術語定義、關鍵步驟,或圖表在呈現什麼)。
+例子:只有演算法、公式或流程才寫,拿一個很小的例子走過,最多 4 步。
+全部不超過 150 字;有例子時不超過 220 字。只寫解釋,不要開場白和結語。如果有附上頁面圖片,同一頁可能也有前後段的內容,只解釋和本段有關的部分。
+
+${prev?'前面段落:\n'+prev+'\n\n':''}本段原文:
+"""
+${c.t.slice(0,6000)||NOTEXT}
+"""`;
+}
+function exHTML(){return S.explain?'<details class="ex" open><summary>Claude 的解釋</summary><div id="ex" class="ext"></div></details>':''}
+function showEx(i){
+  const el=$('#ex');if(!el||S.idx!==i)return;
+  const e=S.expl?.[i];
+  if(e?.err&&!e.text){el.innerHTML='<p class="small" id="exe"></p><button id="exr">重試</button>';$('#exe').textContent=e.err;$('#exr').onclick=()=>{delete S.expl[i];ensureExpl(i)};return}
+  if(S.res[i]?.skip){el.textContent='這段不出題,也不解釋。';return}
+  el.textContent=e?.text||'Claude 正在寫這段的解釋…';math(el);
+}
+function ensureExpl(i){
+  if(!S.explain||i>=S.chunks.length||ep[i]||S.expl?.[i])return;
+  ep[i]=(async()=>{
+    if(S.res[i]?.skip||!S.explain){delete ep[i];showEx(i);return}
+    const rec=(S.expl||(S.expl={}))[i]={text:''};
+    showEx(i);
+    const ctl=exCtl[i]=new AbortController();
+    try{const r=await askText(i,explPrompt(i),{...OPUS,signal:ctl.signal,onText:({text})=>{rec.text=text;showEx(i)}});rec.text=r.text}
+    catch(e){if(e?.code==='cancelled'){if(S.expl?.[i]===rec)delete S.expl[i]}else{noteDead(e);if(e?.text)rec.text=e.text;else rec.err=errText(e)}}
+    finally{delete ep[i];delete exCtl[i];save();showEx(i);if(i===S.idx&&!S.res[i]?.skip)ensureExpl(i+1)}
+  })();
+}
+
+/* ---------- formulas (KaTeX, loaded only when a formula shows up) ---------- */
+const KX='https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/';
+let kxP=null;
+function loadKatex(){
+  if(!kxP){
+    const l=document.createElement('link');l.rel='stylesheet';l.href=KX+'katex.min.css';document.head.append(l);
+    kxP=loadScript(KX+'katex.min.js').then(()=>loadScript(KX+'contrib/auto-render.min.js')).catch(e=>{kxP=null;throw e});
+  }
+  return kxP;
+}
+const MATHRE=/\$|\\\(|\\\[/;
+const KXOPT={delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'$',right:'$',display:false},{left:'\\(',right:'\\)',display:false}],throwOnError:false,trust:false,strict:'ignore'};
+function math(el){
+  if(!el||!MATHRE.test(el.textContent))return;
+  loadKatex().then(()=>{if(el.isConnected&&window.renderMathInElement)window.renderMathInElement(el,KXOPT)}).catch(()=>{});
+}
+function mathAll(){document.querySelectorAll('.q span,#fbt,#gp,#fq,#ya,#ga,.pts,.ca,.cq,#ex,.ap').forEach(math)}
+
+/* ---------- appeal a grade ---------- */
+let apCtl=null;
+function apPrompt(i,x,reason,left){
+  const r=S.res[i],k=r.rounds.indexOf(x),all=r.rounds;
+  r.rounds=all.slice(0,k);
+  const base=gPrompt(i,x.q,x.a,left);
+  r.rounds=all;
+  return `${base}
+
+---
+上面是原本的批改任務。原本的批改結果是:
+${JSON.stringify({score:x.score,accuracy:x.accuracy,coverage:x.coverage,own_words:x.own_words,feedback:x.feedback,gap:x.gap})}
+
+學習者認為這個批改不對,理由是:
+"""
+${reason}
+"""
+
+請重新獨立判斷一次。先對照原文和頁面圖,確認申訴理由是否成立。不要為了維護原本的批改而辯護,也不要只因為學習者不滿就加分。
+reply 用繁體中文兩三句,直接回應申訴理由:成立就說原本哪裡判錯;不成立就引用原文說明原因。
+改用下面的格式,只回 JSON:{"upheld":true 或 false,"reply":"…","score":0到100的整數,"accuracy":0到10,"coverage":0到10,"own_words":0到10,"feedback":"…","gap":"…","follow_up":"…"}`;
+}
+function apHTML(x){
+  return `<div class="appeal">${x.appeal?`<div class="ap"><p class="small">你的申訴:<span id="apr"></span></p><p id="apy"></p>${x.appeal.upheld?`<p class="small">申訴成立:原本 ${x.appeal.from} 分,改為 ${x.score} 分</p>`:'<p class="small">申訴不成立,分數不變</p>'}</div>`:''}
+   <button id="apb" class="ghost">這題批改不對</button>
+   <form id="apf" hidden><textarea id="apt" rows="3" placeholder="說說哪裡判錯了,例如:我第二句其實有講到成本最小化"></textarea><div class="row" style="margin-top:8px"><button class="ink" id="aps">送出申訴</button><span class="small" id="apm"></span></div></form></div>`;
+}
+function bindAppeal(i,x,left){
+  if(x.appeal){$('#apr').textContent=x.appeal.reason;$('#apy').textContent=x.appeal.reply}
+  $('#apb').onclick=()=>{$('#apf').hidden=false;$('#apb').hidden=true;$('#apt').focus()};
+  $('#apf').onsubmit=async e=>{
+    e.preventDefault();
+    const reason=$('#apt').value.trim();if(!reason||apCtl)return;
+    $('#aps').disabled=true;$('#apm').textContent='Opus 重新判斷中…';
+    apCtl=new AbortController();
+    try{
+      const g=await askJSON(i,apPrompt(i,x,reason,left),{signal:apCtl.signal,cache:false,...OPUS,effort:'medium'});
+      if(!g||typeof g.upheld!=='boolean')throw{code:'invalid_json'};
+      const n=(v,m,old)=>v==null||!Number.isFinite(+v)?old:clamp(Math.round(+v),0,m);
+      const from=x.appeal?.from??x.score;
+      if(g.upheld)Object.assign(x,{score:n(g.score,100,x.score),accuracy:n(g.accuracy,10,x.accuracy),coverage:n(g.coverage,10,x.coverage),own_words:n(g.own_words,10,x.own_words),feedback:String(g.feedback||x.feedback),gap:String(g.gap??''),follow_up:left>0?String(g.follow_up||''):''});
+      x.appeal={reason,reply:String(g.reply||''),upheld:g.upheld,from};
+      save();if(S.phase==='fb'&&S.idx===i)goFb();
+    }catch(err){
+      if(err?.code==='cancelled')return;
+      noteDead(err);$('#apm').textContent=errText(err);$('#aps').disabled=false;
+    }finally{apCtl=null}
+  };
+}
+
+function goDone(){
+  chatCtl?.abort();stopExpl();
+  gradeCtl?.abort();T=null;W=null;document.documentElement.style.setProperty('--d','0');
+  S.phase='done';save();pips();
+  const sc=S.res.map(chunkScore).filter(v=>v!=null);
+  const skips=S.res.filter(r=>r?.skip).length;
+  const avg=sc.length?Math.round(sc.reduce((a,b)=>a+b,0)/sc.length):0;
+  const focus=Math.max(0,100-8*S.wipes-4*S.lapses-6*S.away);
+  const gaps=S.res.map((r,k)=>({k,g:r?.rounds?.map(x=>x.gap).filter(Boolean).pop()})).filter(o=>o.g);
+  $('#main').innerHTML=`<div class="wrap">
+   <h1>${sc.length<S.chunks.length-skips?`讀了 ${sc.length} / ${S.chunks.length-skips} 段`:'整份讀完了'}</h1>
+   <div class="big">
+    <div><small>理解分數</small><span class="num" style="${avg<60?'color:var(--red)':''}">${avg}</span></div>
+    <div><small>專注度</small><span class="num">${focus}</span></div>
+    <div><small>被清空</small><span class="num">${S.wipes}</span></div>
+    <div><small>切走視窗</small><span class="num">${S.away}</span></div>
+    <div><small>分鐘</small><span class="num">${Math.max(1,Math.round(S.spent/60000))}</span></div>
+   </div>
+   <div class="grid">
+    <section><h2>每段分數</h2><div class="bars">${S.chunks.map((c,k)=>{const v=chunkScore(S.res[k]);return `<div class="br"><span class="small">${k+1}</span><div class="t">${v==null?'':`<i class="${v<60?'lo':''}" style="width:${v}%"></i>`}<span>${esc(S.res[k]?.skip?'不出題:'+S.res[k].reason:(c.t||'(頁面圖)').slice(0,60))}</span></div><span class="num">${v??(S.res[k]?.skip?'略':'—')}</span></div>`}).join('')}</div></section>
+    <section><h2>最該回頭看的地方</h2>${gaps.length?`<ul class="pts">${gaps.map(o=>`<li><b>第 ${o.k+1} 段</b>:${esc(o.g)}</li>`).join('')}</ul>`:'<p>沒有明顯的缺口。</p>'}
+     <p class="small">專注度 = 100 − 8×被清空 − 4×停筆沒字 − 6×切走視窗</p>
+     <div class="row" style="margin-top:16px"><button id="cp" class="ink">複製筆記</button><button id="again">同一份再讀一次</button><button id="new" class="go">讀新的一份</button></div>
+     <div id="cpo"></div>
+    </section>
+   </div></div>`;
+  mathAll();
+  $('#cp').onclick=async()=>{
+    const md=`# ${S.title||'閱讀筆記'}\n深度:${D().name}・理解 ${avg}・專注 ${focus}\n\n`+S.res.map((r,k)=>r?.rounds?.length?`## 第 ${k+1} 段(${chunkScore(r)} 分)\n`+r.rounds.map(x=>`**Q:** ${x.q}\n\n${x.a||'(空白)'}\n\n> ${x.feedback}${x.gap?'\n> 缺口:'+x.gap:''}${x.appeal?`\n> 申訴:${x.appeal.reason}\n> 回覆:${x.appeal.reply}`:''}`).join('\n\n')+`\n\n要點:\n${(r.points||[]).map(p=>'- '+p).join('\n')}\n`+(S.expl?.[k]?.text?`\n**Claude 的解釋:**\n\n${S.expl[k].text}\n`:'')+(S.chat?.[k]||[]).filter(m=>m.a).map(m=>`\n**問 Claude:** ${m.q}\n\n${m.a}\n`).join(''):'').join('\n');
+    try{await navigator.clipboard.writeText(md);toast('已複製成 Markdown')}
+    catch{$('#cpo').innerHTML='<textarea id="copyout" readonly></textarea>';$('#copyout').value=md;$('#copyout').select();toast('請從下方框框手動複製')}
+  };
+  $('#again').onclick=start;
+  $('#new').onclick=()=>{try{localStorage.removeItem(KEY)}catch{};S=blank();PDF=null;renderSetup()};
+}
+
+/* ---------- ticking ---------- */
+function tick(){
+  if(!T)return;
+  const t=now();
+  if(T.kind==='read'){
+    if(T.paused)return;
+    const rem=Math.max(0,T.dur-(t-T.t0));
+    $('#cd').textContent=Math.ceil(rem/1000);
+    $('#tb').style.width=(rem/T.dur*100)+'%';
+    if(rem<=0)endRead();
+  }else if(T.kind==='write'&&W){
+    const rem=Math.max(0,W.dur-(t-W.t0));
+    const idle=Math.max(0,t-W.last),g=GRACE*1000;
+    document.documentElement.style.setProperty('--d',clamp((idle-1200)/(g-1200),0,1).toFixed(3));
+    const s=Math.ceil(rem/1000);
+    $('#tl').textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+    $('#tm').style.width=$('#tb').style.width=(rem/W.dur*100)+'%';
+    $('#il').textContent=idle<400?'書寫中':`停 ${(idle/1000).toFixed(1)}s`;
+    $('#im').style.width=(clamp(idle/g,0,1)*100)+'%';
+    $('#sub').disabled=rem>W.dur/2;
+    if(idle>=g){
+      const ta=$('#ans');
+      if(ta.value.trim()){ta.value='';S.wipes++;const p=$('#pad');p.classList.remove('flash');void p.offsetWidth;p.classList.add('flash');toast('停太久,文字被清空了。繼續打!')}
+      else{S.lapses++;toast('快開始打字!')}
+      W.last=t;
+    }
+    if(rem<=0)submit();
+  }
+}
+setInterval(tick,100);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&['read','write'].includes(S.phase)){S.away++;save()}});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||e.isComposing||['TEXTAREA','BUTTON','INPUT'].includes(e.target.tagName))return;
+  if(S.phase==='read'){e.preventDefault();endRead()}
+  else if(S.phase==='fb'){e.preventDefault();$('#nx')?.click()}
+});
+$('#quit').onclick=()=>{
+  const b=$('#quit');
+  if(now()-quitArm<3000){b.textContent='提早結束';goDone();return}
+  quitArm=now();b.textContent='再按一次確認';setTimeout(()=>{b.textContent='提早結束'},3000);
+};
+
+/* ---------- boot ---------- */
+function boot(data){
+  if(data?.chunks?.length&&['read','write','grade','fb','prep'].includes(data.phase)){Object.assign(S,data);resume();return}
+  renderSetup();
+}
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
