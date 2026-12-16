@@ -62,6 +62,14 @@ textarea{width:100%;border:2px solid var(--line);border-radius:12px;background:v
 .phase{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:16px}
 .phase .num{font-size:clamp(44px,7vw,72px);line-height:1}
 .phase .lab{color:var(--mute)}
+.rbar{position:sticky;top:8px;z-index:2;background:var(--bg);display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;padding:10px 0;margin:-10px 0 12px;border-bottom:1.5px solid var(--line)}
+.rbar .num{font-size:clamp(30px,4vw,40px);line-height:1;min-width:1.6em}
+.rbar{flex-wrap:nowrap}
+.rbar .lab{color:var(--mute);flex:1 1 auto;min-width:0;line-height:1.35}
+.rbtn{display:flex;gap:8px;margin-left:auto;flex:none}
+.rbtn button{min-height:40px;padding:6px 14px;white-space:nowrap}
+kbd{font:600 11px/1 ui-monospace,monospace;border:1px solid currentColor;border-radius:4px;padding:2px 4px;margin-left:4px;opacity:.65}
+@media (max-width:560px){kbd{display:none}.rbar{gap:8px}.rbar .num{font-size:28px;min-width:1.3em}.rbar .lab{font-size:13px}.rbtn{gap:6px}.rbtn button{padding:6px 10px;font-size:15px}}
 .reader{display:grid;gap:24px;grid-template-columns:minmax(0,1fr);align-items:start}
 .reader.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 @media(max-width:620px){.reader.two{grid-template-columns:minmax(0,1fr)}}
@@ -173,11 +181,11 @@ const PDFW='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.mi
 const JSZ='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
 const DEPTH={
-  skim:{name:'略讀',ds:'論文只讀骨架:摘要、引言重點、問題定義、方法骨架、主要結果、結論,圖表也考;簡報照順序大段讀・寫 60 秒・不追問',units:650,pages:4,write:60,fu:0,fuWrite:0,reread:0,thresh:0,
+  skim:{name:'略讀',ds:'論文只讀骨架:摘要、引言重點、問題定義、方法骨架、主要結果、結論,圖表也考;簡報照順序大段讀・寫 90 秒(30 秒後可提早交)・不追問',units:650,pages:4,write:90,early:30,fu:0,fuWrite:0,reread:0,thresh:0,
     guide:'只要抓住主旨,以及這段為什麼重要',rubric:'抓到主旨與重要性就可以給 80 分以上,不要求細節或機制'},
-  normal:{name:'正常',ds:'說出核心機制・寫 90 秒・答不好追問 1 次',units:360,pages:2,write:90,fu:1,fuWrite:60,reread:0,thresh:80,
+  normal:{name:'正常',ds:'說出核心機制・寫 2 分鐘(45 秒後可提早交)・答不好追問 1 次',units:360,pages:2,write:120,early:45,fu:1,fuWrite:60,reread:0,thresh:80,
     guide:'主旨,以及支撐它的關鍵機制或論證',rubric:'主旨正確、說到關鍵機制或論證,且是用自己的話;漏掉關鍵機制最多 70 分'},
-  deep:{name:'精讀',ds:'小段落,機制、前提、限制都要講・寫 2 分鐘・最多追問 2 次',units:200,pages:1,write:120,fu:2,fuWrite:90,reread:0,thresh:90,
+  deep:{name:'精讀',ds:'小段落,機制、前提、限制都要講・寫 2 分半(1 分鐘後可提早交)・最多追問 2 次',units:200,pages:1,write:150,early:60,fu:2,fuWrite:90,reread:0,thresh:90,
     guide:'機制與因果、前提假設、限制,以及和前文的關係;細節也重要',rubric:'要說明機制與因果、指出前提或限制、最好能舉例或類比;只是複述原文用語不超過 70 分'}
 };
 const SAMPLE=`多數學生複習時會重讀課本或畫重點,因為讀第二遍時內容看起來很熟悉,讓人覺得自己已經學會了。然而「熟悉」和「能回想起來」是兩件不同的事。認知心理學把主動從記憶中提取資訊的練習稱為檢索練習(retrieval practice),而許多研究指出,檢索本身就是一種強化記憶的學習活動,而不只是檢查有沒有學會的工具。
@@ -501,6 +509,7 @@ ${pr}
 有實質內容時,請出「一題」,要求學習者用自己的話解釋這段的核心內容,就像在教一個聰明但沒讀過這份文件的高中生。
 - 題目要具體,指向這段最重要的概念或論證${S.depth==='deep'?',可以要求說明機制、前提或限制':',不要問細枝末節的數字或人名'}。
 - 一到兩句,繁體中文;專有名詞可以保留原文。
+- 學習者只有 ${d.write} 秒打字作答,很多人 ${d.early} 秒左右就交。題目只要求一件事,最多要一個例子;不要一題要兩個例子,也不要出多個小題。
 - 因為是開卷,不要問照抄原文就能回答的問題(例如「定義是什麼」「列出步驟」);要考理解:為什麼這樣做、怎麼運作、拿一個很小的例子走一遍、和別的方法差在哪、改變某個條件會怎樣。
 - 不要重複前面段落已經問過的題目或角度。這段如果延續前文,就問「這段新增了什麼」:新的論點、證據、條件、例外,或它和前文的關係。
 另外列出這段 2 到 5 個關鍵要點,作為之後評分的依據(每點一句,繁體中文)。要點只放這段新出現的內容,前面段落要點已經涵蓋的不要再列。
@@ -631,7 +640,7 @@ function renderSetup(){
 function updEst(){
   const el=$('#est');if(!el)return;
   const n=buildChunks().length,d=D();
-  const per=(S.depth==='skim'&&S.layout?60:READ)+d.write+12+d.fu*.6*(d.fuWrite+d.reread+12);
+  const per=(S.depth==='skim'&&S.layout?60:READ)+(d.early+d.write)/2+12+d.fu*.6*(d.fuWrite+d.reread+12);
   el.textContent=n?`共 ${n} 段・約 ${Math.max(1,Math.round(n*per/60))} 分鐘`:'';
   updStatus();
 }
@@ -1024,12 +1033,12 @@ function goRead(sec){
   S.phase='read';save();pips();
   const c=S.chunks[S.idx],two=!!(PDF&&c.pages?.length);
   $('#main').innerHTML=`<div class="tbar"><i id="tb"></i></div><div class="wrap">
-   <div class="phase"><span class="num" id="cd">${sec}</span><span class="lab" id="lb">秒・閱讀<br>第 ${S.idx+1} / ${S.chunks.length} 段${stageTag(c)}</span></div>
+   <div class="rbar"><span class="num" id="cd">${sec}</span><span class="lab" id="lb">秒・閱讀・第 ${S.idx+1} / ${S.chunks.length} 段${stageTag(c)}</span>
+    <span class="rbtn"><button id="more" title="快捷鍵 +">+15 秒 <kbd>+</kbd></button><button id="done" class="ink" title="快捷鍵 Enter">讀完了 <kbd>Enter</kbd></button></span></div>
+   <div id="eb"></div>
    ${visual(c)
      ?`<div class="reader ${S.explain?'two':''}"><div>${S.idx===0&&S.layout?.meta?'<section class="meta"><p class="small">論文資訊(不出題)</p><div id="mc"></div></section>':''}${srcBlock(c)}</div>${S.explain?`<div>${exHTML()}</div>`:''}</div>`
      :`<div class="reader ${two?'two':''}"><p class="text" id="tx"></p>${two?'<div class="pages" id="pg"></div>':''}</div>${exHTML()}`}
-   <div class="row" style="margin-top:18px"><button id="done" class="ink">讀完了,開始回答</button><button id="more">再給我 15 秒</button><span class="small">回答時原文還看得到</span></div>
-   <div id="eb"></div>
    ${askHTML()}
   </div>`;
   fillSrc(c);if(S.idx===0)renderMeta();
@@ -1037,7 +1046,7 @@ function goRead(sec){
   $('#main').scrollTop=0;
   T={kind:'read',t0:now(),dur:sec*1000,paused:0};
   $('#done').onclick=endRead;
-  $('#more').onclick=()=>{if(T?.kind==='read')T.dur+=15000};
+  $('#more').onclick=addRead;
   bindAsk();
   const idx=S.idx,mine=T;
   ensureQuestion(idx).then(()=>{
@@ -1048,6 +1057,7 @@ function goRead(sec){
     ensureExpl(idx+1);
   }).catch(()=>{});
 }
+function addRead(){if(T?.kind!=='read')return;T.dur+=15000;const c=$('#cd');if(c&&!T.paused)c.textContent=Math.ceil(Math.max(0,T.dur-(now()-T.t0))/1000);toast('多 15 秒')}
 function nextChunk(){if(S.idx+1>=S.chunks.length){canRecall()?goRecall():goDone()}else if(S.brk&&(S.work||0)>=BREAK_AFTER)goBreak();else{S.idx++;goRead(readSec(S.idx))}}
 async function renderPages(pages){
   const box=$('#pg');if(!box||!PDF)return;
@@ -1065,10 +1075,10 @@ async function endRead(){
   if(!T||T.kind!=='read')return;
   chatCtl?.abort();
   S.spent+=Math.min(now()-T.t0,T.dur);T=null;
-  const b=$('#done');if(b)b.disabled=true;
+  const b=$('#done');if(b)b.disabled=true;const m=$('#more');if(m)m.disabled=true;
   const wait=async()=>{
     if(S.res[S.idx]?.skip){nextChunk();return}
-    if(!S.res[S.idx]?.q){$('#cd').innerHTML='<span class="waitdot"></span>';$('#lb').innerHTML='出題中…<br>先想想:這段最重要的是哪一句?';$('#eb').innerHTML=''}
+    if(!S.res[S.idx]?.q){$('#cd').innerHTML='<span class="waitdot"></span>';$('#lb').textContent='出題中…先想想:這段最重要的是哪一句?';$('#eb').innerHTML=''}
     try{await ensureQuestion(S.idx);S.res[S.idx]?.skip?nextChunk():goWrite()}catch(e){errBox($('#eb'),e,wait)}
   };
   wait();
@@ -1076,7 +1086,7 @@ async function endRead(){
 function goWrite(){
   const r=S.res[S.idx],k=r.rounds.length,d=D(),c=S.chunks[S.idx];
   const q=k===0?r.q:r.rounds[k-1].follow_up;
-  const dur=(k===0?d.write:d.fuWrite)*1000;
+  const dur=(k===0?d.write:d.fuWrite)*1000,early=k===0?d.early:Math.round(d.fuWrite/2);
   S.phase='write';pips();
   $('#main').innerHTML=`<div class="tbar"><i id="tb"></i></div><div class="wrap"><div class="wgrid">
    <p class="q wq"><small>${k===0?`第 ${S.idx+1} 段${stageTag(c)}・用自己的話解釋`:`追問 ${k} / ${d.fu}`}</small><span id="qq"></span></p>
@@ -1087,17 +1097,17 @@ function goWrite(){
      <span class="num" id="tl"></span><div class="mt time"><i id="tm"></i></div>
      <span class="num" id="il" style="font-size:18px"></span><div class="mt"><i id="im"></i></div>
     </div>
-    <div class="row" style="margin-top:16px"><button id="sub" class="ink" disabled>我說完了</button><span class="small">過半時間後才能提早交;看原文時捲動或點一下也算在動</span></div>
+    <div class="row" style="margin-top:16px"><button id="sub" class="ink" disabled>我說完了</button><span class="small">${early} 秒後可以提早交;看原文時捲動或點一下也算在動</span></div>
     <label class="row chk" style="flex-wrap:nowrap"><input id="vo" type="checkbox" ${S.voice?'checked':''}><span>語音模式・停 ${VGRACE} 秒才清空</span></label>
    </section>
   </div></div>`;
   fillSrc(c);showEx(S.idx);
   $('#qq').textContent=q;math($('#qq'));
-  wireWrite(q,dur);
+  wireWrite(q,dur,null,early*1000);
 }
-function wireWrite(q,dur,cb){
+function wireWrite(q,dur,cb,early=dur/2){
   const ta=$('#ans');
-  W={t0:now(),dur,last:now()+3000,q,cb};
+  W={t0:now(),dur,last:now()+3000,q,cb,early};
   const bump=()=>{if(W)W.last=now()};
   ['input','keydown','compositionstart','compositionupdate','compositionend'].forEach(ev=>ta.addEventListener(ev,bump));
   ta.addEventListener('paste',e=>{e.preventDefault();toast('不能貼上,請用自己的話打。')});
@@ -1530,7 +1540,7 @@ function recallWrite(sec){
      <span class="num" id="tl"></span><div class="mt time"><i id="tm"></i></div>
      <span class="num" id="il" style="font-size:18px"></span><div class="mt"><i id="im"></i></div>
     </div>
-    <div class="row" style="margin-top:16px"><button id="sub" class="ink" disabled>我說完了</button><span class="small">過半時間後才能提早交</span></div>
+    <div class="row" style="margin-top:16px"><button id="sub" class="ink" disabled>我說完了</button><span class="small">${Math.round(sec/2)} 秒後可以提早交</span></div>
     <label class="row chk" style="flex-wrap:nowrap"><input id="vo" type="checkbox" ${S.voice?'checked':''}><span>語音模式・停 ${VGRACE} 秒才清空</span></label>
    </section></div>`;
   $('#qq').textContent=`這篇在講什麼?問題、方法怎麼做、結果。`;
@@ -1740,7 +1750,7 @@ function tick(){
     $('#tm').style.width=$('#tb').style.width=(rem/W.dur*100)+'%';
     $('#il').textContent=idle<400?'書寫中':`停 ${(idle/1000).toFixed(1)}s`;
     $('#im').style.width=(clamp(idle/g,0,1)*100)+'%';
-    $('#sub').disabled=rem>W.dur/2;
+    $('#sub').disabled=t-W.t0<W.early;
     if(idle>=g){
       const ta=$('#ans');
       if(ta.value.trim()){ta.value='';S.wipes++;const p=$('#pad');p.classList.remove('flash');void p.offsetWidth;p.classList.add('flash');toast('停太久,文字被清空了。繼續打!')}
@@ -1755,6 +1765,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&(['read','
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&$('.ov')){$('.ov').remove();return}
   if($('.ov'))return;
+  if(S.phase==='read'&&(e.key==='+'||e.key==='=')&&!e.isComposing&&!['TEXTAREA','INPUT'].includes(e.target.tagName)){e.preventDefault();addRead();return}
   if(e.key!=='Enter'||e.isComposing||['TEXTAREA','BUTTON','INPUT'].includes(e.target.tagName))return;
   if(S.phase==='read'){e.preventDefault();endRead()}
   else if(S.phase==='fb'||S.phase==='rfb'){e.preventDefault();$('#nx')?.click()}
