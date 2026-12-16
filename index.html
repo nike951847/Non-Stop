@@ -188,7 +188,7 @@ const SAMPLE=`多數學生複習時會重讀課本或畫重點,因為讀第二�
 
 不過,難度必須在可以克服的範圍內。如果材料完全沒讀懂,硬要回想只會帶來挫折與錯誤的記憶。所以實務上常搭配回饋:回想之後對照原文,找出遺漏或誤解,再試一次。費曼學習法的流程——讀、用自己的話解釋、找出卡住的地方、回頭補齊——本質上就是「檢索加回饋」的循環。`;
 
-const blank=()=>({phase:'setup',depth:'normal',title:'',text:'',file:null,blocks:null,perPage:false,layout:null,chunks:[],verdict:null,recall:null,prior:null,work:0,brk:true,idx:0,res:[],wipes:0,lapses:0,away:0,spent:0,chat:{},expl:{},explain:true,voice:false,...prefs()});
+const blank=()=>({phase:'setup',depth:'normal',title:'',text:'',file:null,blocks:null,perPage:false,layout:null,chunks:[],verdict:null,recall:null,prior:null,bg:null,work:0,brk:true,idx:0,res:[],wipes:0,lapses:0,away:0,spent:0,chat:{},expl:{},explain:true,voice:false,...prefs()});
 let S=blank();
 let PDF=null, T=null, W=null, qp={}, gradeCtl=null, quitArm=-1e9;
 const D=()=>DEPTH[S.depth];
@@ -509,7 +509,7 @@ ${pr}
 只回 JSON,格式:{"skip":false,"question":"…","points":["…","…"]}
 
 文件標題:${S.title||'(未命名)'}
-${prev?'前面段落已經問過的題目與要點:\n'+prev+'\n\n':''}本段原文:
+${bgBlock()}${prev?'前面段落已經問過的題目與要點:\n'+prev+'\n\n':''}本段原文:
 """
 ${c.t.slice(0,6000)||NOTEXT}
 """`;
@@ -522,7 +522,7 @@ function gPrompt(i,q,a,left,voice){
     :'follow_up 一律為空字串。';
   return `你是費曼學習法的家教,要批改學習者「用自己的話」寫的解釋。學習者是開卷作答(原文和頁面圖看得到),在限時壓力下打字(一停筆文字就會被清空),所以不要因錯字、口語或句子不完整扣分,只評理解。${voice?'這輪回答是語音輸入,已經自動校正過,但仍可能有聽錯的字:同音字、術語寫法、語助詞和斷句都不扣分,只要讀得出意思就算數。':''}照抄或只改幾個字的原文不算理解:own_words 給低分,score 不超過 60。
 閱讀深度:${d.name}。評分標準:${d.rubric}。
-
+${bgBlock()}
 本段原文:
 """
 ${c.t.slice(0,6000)||NOTEXT}
@@ -550,6 +550,7 @@ feedback、gap、follow_up 裡的數學式一律用 LaTeX:行內用 $...$,獨立
 }
 async function askQuestion(i){
   if(!AI)throw{code:aiState==='dead'?'not_granted':'upstream_error'};
+  if(i>0)await bgReady();
   const r=await askJSON(i,qPrompt(i),{modelTier:"quick"});
   if(r&&r.skip===true)return{skip:true,reason:String(r.reason||'沒有要考的內容')};
   if(!r||typeof r.question!=='string'||!r.question.trim())throw{code:'invalid_json'};
@@ -988,11 +989,14 @@ async function start(){
   if(!S.title)S.title=(S.text.trim().split('\n')[0]||'').slice(0,30);
   S.verdict=null;S.recall=null;S.work=0;S.idx=0;S.res=[];S.wipes=0;S.lapses=0;S.away=0;S.spent=0;S.chat={};S.expl={};qp={};ep={};
   if(!S.file){S.blocks=null;S.layout=null}
+  if(S.bg?.key!==bgKey()){S.bg=null;bgP=null}
+  ensureBg();
   ensureExpl(0);ensureQuestion(0).catch(()=>{});
   goRead(readSec(0));
 }
 async function resume(){
-  qp={};ep={};
+  qp={};ep={};bgP=null;if(S.bg&&!S.bg.text)S.bg=null;
+  aiReady.then(()=>ensureBg());
   if(S.file?.kind==='pdf'&&!PDF){
     $('#main').innerHTML='<div class="wrap narrow"><div class="phase"><span class="waitdot"></span><span class="lab">載入上次的 PDF…</span></div></div>';
     if(!(await restorePdf()))toast('這個瀏覽器裡找不到上次的 PDF,頁面圖會缺。回首頁可以重新選擇同一份 PDF。');
@@ -1268,7 +1272,7 @@ async function askText(i,input,opts){
 }
 function explPrompt(i){
   const c=S.chunks[i],prev=earlier(i,false);
-  return `你是技術教材的解說員。學習者正在逐段閱讀「${S.title||'一份文件'}」,現在在第 ${i+1}/${S.chunks.length} 段。請用繁體中文解釋這段,讓沒讀過的人也能看懂。
+  return `你是技術教材的解說員。學習者正在逐段閱讀「${S.title||'一份文件'}」。請用繁體中文解釋最後附上的「本段原文」,讓沒讀過的人也能看懂。
 
 ${STE}
 
@@ -1286,13 +1290,16 @@ ${STE}
 - 圖要簡單:最多 12 個節點或方塊,元素不重疊,所有文字都在 viewBox 內。
 - 圖解不算在字數限制內。如果有附上頁面圖片,同一頁可能也有前後段的內容,只解釋和本段有關的部分。
 
+${bgBlock()}
+以下是每段不同的部分。現在在第 ${i+1}/${S.chunks.length} 段。
 ${prev?'前面段落:\n'+prev+'\n\n':''}本段原文:
 """
 ${c.t.slice(0,6000)||NOTEXT}
 """`;
 }
-function exHTML(){return S.explain?'<details class="ex" open><summary>Claude 的解釋</summary><div id="ex" class="ext"></div></details>':''}
+function exHTML(){return (S.explain?'<details class="ex" open><summary>Claude 的解釋</summary><div id="ex" class="ext"></div></details>':'')+bgHTML()}
 function showEx(i){
+  showBg();
   const el=$('#ex');if(!el||S.idx!==i)return;
   const e=S.expl?.[i];
   if(e?.err&&!e.text){el.innerHTML='<p class="small" id="exe"></p><button id="exr">重試</button>';$('#exe').textContent=e.err;$('#exr').onclick=()=>{delete S.expl[i];ensureExpl(i)};return}
@@ -1369,6 +1376,8 @@ function ensureExpl(i){
     const rec=(S.expl||(S.expl={}))[i]={text:''};
     showEx(i);
     const ctl=exCtl[i]=new AbortController();
+    if(i>0)await bgReady();
+    if(ctl.signal.aborted){if(S.expl?.[i]===rec)delete S.expl[i];delete ep[i];delete exCtl[i];return}
     try{const r=await askText(i,explPrompt(i),{...OPUS,effort:'high',signal:ctl.signal,onText:({text})=>{rec.text=text;showEx(i)}});rec.text=r.text}
     catch(e){if(e?.code==='cancelled'){if(S.expl?.[i]===rec)delete S.expl[i]}else{noteDead(e);if(e?.text)rec.text=e.text;else rec.err=errText(e)}}
     finally{delete ep[i];delete exCtl[i];save();showEx(i);if(i===S.idx&&!S.res[i]?.skip)ensureExpl(i+1)}
@@ -1486,7 +1495,8 @@ function goDone(){
     const vd=S.verdict?.v||S.verdict?.why?`## 篩選卡\n判斷:${(VERDICT.find(x=>x[0]===S.verdict.v)||[,'(未選)'])[1]}\n理由:${S.verdict.why||'(未填)'}\n\n`:'';
     const rc=S.recall?.score!=null?`## 閉卷回想(${S.recall.score} 分)\n${S.recall.a||'(空白)'}\n\n> ${S.recall.feedback}${S.recall.missed?.length?'\n> 漏掉:'+S.recall.missed.join(';'):''}${S.recall.wrong?.length?'\n> 記錯:'+S.recall.wrong.join(';'):''}\n\n`:'';
     const pv=S.prior&&S.depth!=='skim'?`接續略讀${S.prior.why?'・精讀理由:'+S.prior.why:''}\n\n`:'';
-    const md=`# ${S.title||'閱讀筆記'}\n深度:${D().name}・理解 ${avg}・專注 ${focus}${S.recall?.score!=null?'・閉卷回想 '+S.recall.score:''}\n\n`+pv+vd+rc+S.res.map((r,k)=>r?.rounds?.length?`## 第 ${k+1} 段${stageTag(S.chunks[k])}(${chunkScore(r)} 分)\n`+r.rounds.map(x=>`**Q:** ${x.q}\n\n${x.a||'(空白)'}\n\n> ${x.feedback}${x.gap?'\n> 缺口:'+x.gap:''}${x.appeal?`\n> 申訴:${x.appeal.reason}\n> 回覆:${x.appeal.reply}`:''}`).join('\n\n')+`\n\n要點:\n${(r.points||[]).map(p=>'- '+p).join('\n')}\n`+(S.expl?.[k]?.text?`\n**Claude 的解釋:**\n\n${stripSvg(S.expl[k].text)}\n`:'')+(S.chat?.[k]||[]).filter(m=>m.a).map(m=>`\n**問 Claude:** ${m.q}\n\n${m.a}\n`).join(''):'').join('\n');
+    const bgmd=S.bg?.text?`## 背景卡\n${S.bg.text}\n\n`:'';
+    const md=`# ${S.title||'閱讀筆記'}\n深度:${D().name}・理解 ${avg}・專注 ${focus}${S.recall?.score!=null?'・閉卷回想 '+S.recall.score:''}\n\n`+pv+vd+rc+bgmd+S.res.map((r,k)=>r?.rounds?.length?`## 第 ${k+1} 段${stageTag(S.chunks[k])}(${chunkScore(r)} 分)\n`+r.rounds.map(x=>`**Q:** ${x.q}\n\n${x.a||'(空白)'}\n\n> ${x.feedback}${x.gap?'\n> 缺口:'+x.gap:''}${x.appeal?`\n> 申訴:${x.appeal.reason}\n> 回覆:${x.appeal.reply}`:''}`).join('\n\n')+`\n\n要點:\n${(r.points||[]).map(p=>'- '+p).join('\n')}\n`+(S.expl?.[k]?.text?`\n**Claude 的解釋:**\n\n${stripSvg(S.expl[k].text)}\n`:'')+(S.chat?.[k]||[]).filter(m=>m.a).map(m=>`\n**問 Claude:** ${m.q}\n\n${m.a}\n`).join(''):'').join('\n');
     try{await navigator.clipboard.writeText(md);toast('已複製成 Markdown')}
     catch{$('#cpo').innerHTML='<textarea id="copyout" readonly></textarea>';$('#copyout').value=md;$('#copyout').select();toast('請從下方框框手動複製')}
   };
@@ -1616,6 +1626,55 @@ function toDeep(){
     items:S.res.map((r,k)=>r?.rounds?.length?{stage:S.chunks[k]?.stage||'',q:r.q,a:r.rounds.map(x=>x.a).filter(Boolean).join(' / '),score:chunkScore(r),gap:r.rounds.map(x=>x.gap).filter(Boolean).pop()||''}:null).filter(Boolean)};
   S.depth='deep';start();
   toast('開始精讀:會參考略讀時的回答,不重複問');
+}
+
+/* ---------- background card: notation and terms for the whole document ---------- */
+let bgP=null;
+const bgKey=()=>{const t=docText();return (S.title||'')+'|'+t.length+'|'+t.slice(0,80)};
+function bgPrompt(full){
+  return `你在幫學習者整理一份文件的「背景卡」。學習者會逐段閱讀這份文件,之後每段的解釋、出題和批改都會附上這張卡,用來查符號和術語的意思。只根據下面的全文,用繁體中文寫,不超過 1500 字。
+依序寫下面幾部分,沒有就略過,每部分用標籤開頭、另起一行:
+符號:每個數學符號或變數一行,格式「$符號$:意思(出處,例如 II 節、式 (3))」。同一個符號在不同地方意思不同時,分開列。
+術語:縮寫和專有名詞,每個一行,格式「原文(中文):一句定義」。
+問題設定:輸入、輸出、目標、限制,各一句。
+方法步驟:只寫主要步驟的名稱和順序,一步一行,不寫細節。
+不要寫實驗結果、數據、結論和貢獻評價。不要開場白和結語。不用 Markdown 標題、粗體或表格。數學式一律用 LaTeX,行內用 $...$。
+
+文件標題:${S.title||'(未命名)'}
+全文:
+"""
+${full}
+"""`;
+}
+function ensureBg(){
+  if(bgP)return bgP;
+  const full=docText().trim(),key=bgKey();
+  if(S.bg?.key===key&&S.bg.text)return Promise.resolve();
+  if(!AI||full.length<4000||S.chunks.length<3){S.bg=null;return Promise.resolve()}
+  S.bg={key,text:''};
+  bgP=(async()=>{
+    let rec;
+    try{const r=await AI(bgPrompt(full.slice(0,DOC_MAX)),{...OPUS,effort:'low',cache:false});rec={key,text:String(r.text||'').trim().slice(0,4000)}}
+    catch(e){noteDead(e);rec={key,text:'',err:errText(e)}}
+    if(bgKey()===key){S.bg=rec;save();showBg()}
+    if(!rec.text)bgP=null;
+  })();
+  return bgP;
+}
+const bgReady=()=>bgP?Promise.race([bgP,new Promise(r=>setTimeout(r,30000))]):Promise.resolve();
+function bgBlock(){
+  const t=S.bg?.text;if(!t)return '';
+  return `文件背景卡(整份文件的符號、術語和問題設定,只用來查定義;不是本段內容。本段用到但沒有定義的符號或術語,照背景卡的意思理解;出題、評分和解釋仍以本段為主):
+"""
+${t}
+"""
+`;
+}
+function bgHTML(){return S.bg?'<details class="ex bgc"><summary>背景卡:符號和術語</summary><div id="bgc" class="ext"></div></details>':''}
+function showBg(){
+  const el=$('#bgc');if(!el)return;const b=S.bg;
+  el.textContent=b?.text||(b?.err?'背景卡沒有做好:'+b.err:'整理中…(讀全文一次,之後每段的解釋、出題和批改都會參考它)');
+  math(el);
 }
 
 /* ---------- short break ---------- */
