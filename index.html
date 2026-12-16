@@ -188,14 +188,14 @@ const SAMPLE=`多數學生複習時會重讀課本或畫重點,因為讀第二�
 
 不過,難度必須在可以克服的範圍內。如果材料完全沒讀懂,硬要回想只會帶來挫折與錯誤的記憶。所以實務上常搭配回饋:回想之後對照原文,找出遺漏或誤解,再試一次。費曼學習法的流程——讀、用自己的話解釋、找出卡住的地方、回頭補齊——本質上就是「檢索加回饋」的循環。`;
 
-const blank=()=>({phase:'setup',depth:'normal',title:'',text:'',file:null,blocks:null,perPage:false,layout:null,chunks:[],verdict:null,recall:null,prior:null,idx:0,res:[],wipes:0,lapses:0,away:0,spent:0,chat:{},expl:{},explain:true,voice:false,...prefs()});
+const blank=()=>({phase:'setup',depth:'normal',title:'',text:'',file:null,blocks:null,perPage:false,layout:null,chunks:[],verdict:null,recall:null,prior:null,work:0,brk:true,idx:0,res:[],wipes:0,lapses:0,away:0,spent:0,chat:{},expl:{},explain:true,voice:false,...prefs()});
 let S=blank();
-let PDF=null, T=null, W=null, qp={}, gradeCtl=null, quitArm=0;
+let PDF=null, T=null, W=null, qp={}, gradeCtl=null, quitArm=-1e9;
 const D=()=>DEPTH[S.depth];
 
 /* ---------- storage ---------- */
-function prefs(){try{const o=JSON.parse(localStorage.getItem('feynman-read-prefs')||'{}');return{...(DEPTH[o.depth]?{depth:o.depth}:{}),...(typeof o.explain==='boolean'?{explain:o.explain}:{}),...(typeof o.voice==='boolean'?{voice:o.voice}:{})}}catch{return{}}}
-function savePrefs(){try{localStorage.setItem('feynman-read-prefs',JSON.stringify({depth:S.depth,explain:S.explain,voice:S.voice}))}catch{}}
+function prefs(){try{const o=JSON.parse(localStorage.getItem('feynman-read-prefs')||'{}');return{...(DEPTH[o.depth]?{depth:o.depth}:{}),...(typeof o.explain==='boolean'?{explain:o.explain}:{}),...(typeof o.voice==='boolean'?{voice:o.voice}:{}),...(typeof o.brk==='boolean'?{brk:o.brk}:{})}}catch{return{}}}
+function savePrefs(){try{localStorage.setItem('feynman-read-prefs',JSON.stringify({depth:S.depth,explain:S.explain,voice:S.voice,brk:S.brk}))}catch{}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
 function loadSaved(){try{const o=JSON.parse(localStorage.getItem(KEY)||'null');return o&&o.chunks?.length&&!['setup','done'].includes(o.phase)?o:null}catch{return null}}
 
@@ -600,6 +600,7 @@ function renderSetup(){
   <p class="small" id="dds">${D().ds}</p>
   <label class="row chk"><input id="exo" type="checkbox" ${S.explain?'checked':''}> 每段附上 Claude 的解釋(Opus,中文簡明寫法)</label>
   <label class="row chk"><input id="vo0" type="checkbox" ${S.voice?'checked':''}> 語音模式:用系統聽寫回答,自動轉繁體並校正術語</label>
+  <label class="row chk"><input id="bk0" type="checkbox" ${S.brk?'checked':''}> 每專心 20 分鐘,休息 60 秒(不離開頁面)</label>
   <div class="row" style="margin-top:18px"><button id="start" class="go">開始閱讀</button><span id="est"></span></div>
   <p class="status" id="st"></p>
   </div>`;
@@ -607,6 +608,7 @@ function renderSetup(){
   on('#src','input',e=>{S.text=e.target.value;S.prior=null;updEst()});
   document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{S.depth=b.dataset.k;document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-checked',x===b));$('#dds').textContent=D().ds;savePrefs();updEst()});
   on('#exo','change',e=>{S.explain=e.target.checked;savePrefs()});
+  on('#bk0','change',e=>{S.brk=e.target.checked;savePrefs()});
   on('#vo0','change',e=>{S.voice=e.target.checked;savePrefs();if(S.voice)loadCC().catch(()=>{})});
   on('#pick','click',()=>$('#fi').click());
   on('#fi','change',e=>e.target.files[0]&&loadFile(e.target.files[0]));
@@ -984,7 +986,7 @@ function errBox(where,e,retry){
 async function start(){
   S.chunks=buildChunks();if(!S.chunks.length)return;
   if(!S.title)S.title=(S.text.trim().split('\n')[0]||'').slice(0,30);
-  S.verdict=null;S.recall=null;S.idx=0;S.res=[];S.wipes=0;S.lapses=0;S.away=0;S.spent=0;S.chat={};S.expl={};qp={};ep={};
+  S.verdict=null;S.recall=null;S.work=0;S.idx=0;S.res=[];S.wipes=0;S.lapses=0;S.away=0;S.spent=0;S.chat={};S.expl={};qp={};ep={};
   if(!S.file){S.blocks=null;S.layout=null}
   ensureExpl(0);ensureQuestion(0).catch(()=>{});
   goRead(readSec(0));
@@ -995,7 +997,8 @@ async function resume(){
     $('#main').innerHTML='<div class="wrap narrow"><div class="phase"><span class="waitdot"></span><span class="lab">載入上次的 PDF…</span></div></div>';
     if(!(await restorePdf()))toast('這個瀏覽器裡找不到上次的 PDF,頁面圖會缺。回首頁可以重新選擇同一份 PDF。');
   }
-  if(S.phase==='rfb'&&S.recall?.score!=null)goRecallFb();
+  if(S.phase==='break'||S.phase==='warm')goWarm();
+  else if(S.phase==='rfb'&&S.recall?.score!=null)goRecallFb();
   else if(S.phase==='rgrade'&&S.recall)goRecallGrade(S.recall.a||'',!!S.recall.voice,S.recall.raw??S.recall.a??'');
   else if(FIN.includes(S.phase)){S.recall=null;goRecall()}
   else if(S.res[S.idx]?.rounds?.length)goFb();else goRead(readSec(S.idx));
@@ -1041,7 +1044,7 @@ function goRead(sec){
     ensureExpl(idx+1);
   }).catch(()=>{});
 }
-function nextChunk(){if(S.idx+1>=S.chunks.length){canRecall()?goRecall():goDone()}else{S.idx++;goRead(readSec(S.idx))}}
+function nextChunk(){if(S.idx+1>=S.chunks.length){canRecall()?goRecall():goDone()}else if(S.brk&&(S.work||0)>=BREAK_AFTER)goBreak();else{S.idx++;goRead(readSec(S.idx))}}
 async function renderPages(pages){
   const box=$('#pg');if(!box||!PDF)return;
   for(const p of pages.slice(0,4)){
@@ -1604,10 +1607,54 @@ function toDeep(){
   toast('開始精讀:會參考略讀時的回答,不重複問');
 }
 
+/* ---------- short break ---------- */
+const BREAK_AFTER=20*60e3,BREAK=60,WARM=20;
+const TIPS=['站起來,看遠方 20 秒','喝口水,伸展一下肩膀','閉上眼睛,慢慢深呼吸三次','走到窗邊,看看外面'];
+function goBreak(){
+  S.phase='break';S.work=0;save();pips();
+  const n=S.idx+1,c=S.chunks[n],tip=TIPS[Math.floor(Math.random()*TIPS.length)];
+  $('#main').innerHTML=`<div class="tbar"><i id="tb"></i></div><div class="wrap narrow">
+   <div class="phase"><span class="num" id="cd">${BREAK}</span><span class="lab">秒・短休息<br>已經專心 20 分鐘了</span></div>
+   <h1>${tip}</h1>
+   <p class="lede">不要開別的視窗。倒數結束後先寫一句話熱身,再讀下一段。</p>
+   <div class="fu" id="nxq" hidden><span class="small">下一段要回答的問題(先在腦中想想看,不用寫)</span><p class="q" id="bq"></p></div>
+   <div class="row" style="margin-top:18px"><button id="bskip" class="ghost">不用休息,繼續</button></div>
+  </div>`;
+  const showQ=()=>{const r=S.res[n];if(S.phase!=='break'||!r?.q||r.skip)return;$('#bq').textContent=r.q;math($('#bq'));$('#nxq').hidden=false};
+  showQ();ensureQuestion(n).then(showQ,()=>{});ensureExpl(n);
+  T={kind:'break',t0:now(),dur:BREAK*1000};
+  $('#bskip').onclick=()=>{T=null;S.idx++;goRead(readSec(S.idx))};
+}
+function goWarm(){
+  S.phase='warm';save();pips();
+  const i=S.idx;
+  $('#main').innerHTML=`<div class="tbar"><i id="tb" style="width:100%"></i></div><div class="wrap narrow">
+   <p class="small">熱身・不計分</p>
+   <h1>用一句話說,第 ${i+1} 段在講什麼?</h1>
+   <p class="lede">不用完整,想到什麼寫什麼。開始打字後 ${WARM} 秒自動進下一段,停筆不會清空。</p>
+   <div class="pad"><textarea id="wa" spellcheck="false" aria-label="熱身" style="min-height:120px" placeholder="例如:這段在說…"></textarea></div>
+   <div class="row" style="margin-top:16px"><button id="wgo" class="go">讀第 ${i+2} 段 →</button><span class="small" id="wl"></span></div>
+  </div>`;
+  T=null;
+  const ta=$('#wa');ta.value=S.res[i]?.warm||'';
+  ta.addEventListener('input',()=>{if(S.res[i])S.res[i].warm=ta.value;save();if(!T&&ta.value.trim())T={kind:'warm',t0:now(),dur:WARM*1000}});
+  $('#wgo').onclick=()=>{T=null;S.idx++;goRead(readSec(S.idx))};
+  ta.focus();
+}
+
 /* ---------- ticking ---------- */
+let lastTick=now();
 function tick(){
+  const t=now(),dt=Math.min(1000,t-lastTick);lastTick=t;
+  if(['read','write','grade','fb'].includes(S.phase)&&!document.hidden)S.work=(S.work||0)+dt;
   if(!T)return;
-  const t=now();
+  if(T.kind==='break'||T.kind==='warm'){
+    const rem=Math.max(0,T.dur-(t-T.t0));
+    if(T.kind==='break')$('#cd').textContent=Math.ceil(rem/1000);else $('#wl').textContent=`${Math.ceil(rem/1000)} 秒後自動繼續`;
+    $('#tb').style.width=(rem/T.dur*100)+'%';
+    if(rem<=0){if(T.kind==='break'){T=null;goWarm()}else $('#wgo').click()}
+    return;
+  }
   if(T.kind==='read'){
     if(T.paused)return;
     const rem=Math.max(0,T.dur-(t-T.t0));
@@ -1634,7 +1681,7 @@ function tick(){
   }
 }
 setInterval(tick,100);
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&(['read','write'].includes(S.phase)||S.phase==='recall'&&W)){S.away++;save()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&(['read','write','break'].includes(S.phase)||S.phase==='recall'&&W)){S.away++;save()}});
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&$('.ov')){$('.ov').remove();return}
   if($('.ov'))return;
@@ -1650,7 +1697,7 @@ $('#quit').onclick=()=>{
 
 /* ---------- boot ---------- */
 function boot(data){
-  if(data?.chunks?.length&&['read','write','grade','fb','prep','recall','rgrade','rfb'].includes(data.phase)){Object.assign(S,data);resume();return}
+  if(data?.chunks?.length&&['read','write','grade','fb','prep','recall','rgrade','rfb','break','warm'].includes(data.phase)){Object.assign(S,data);resume();return}
   renderSetup();
 }
 window.claude?.hot?.snapshot?.(()=>S);
