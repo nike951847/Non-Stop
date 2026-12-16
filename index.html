@@ -114,6 +114,7 @@ p.text.gone{opacity:0;filter:blur(6px)}
 .wgrid p.text{font-size:16px;line-height:1.8;padding:18px}
 @media(max-width:620px){.wgrid{grid-template-columns:minmax(0,1fr);grid-template-areas:"q" "s" "w";grid-template-rows:auto}.wgrid .q{font-size:19px;margin-bottom:10px}.wgrid .src{position:static;max-height:38vh;border:2px solid var(--line);border-radius:12px;padding:8px;margin-bottom:12px}.wgrid .pages canvas{margin-bottom:6px}#ans{min-height:30vh}}
 .src .pages{margin-top:12px}
+[hidden]{display:none!important}
 .verdict{margin:8px 0 28px;max-width:760px}.verdict textarea{min-height:90px;margin-top:10px}
 .crop{cursor:zoom-in;margin-bottom:10px}
 .crop canvas,#mc canvas{display:block;max-width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:6px;margin:0}
@@ -187,7 +188,7 @@ const SAMPLE=`多數學生複習時會重讀課本或畫重點,因為讀第二�
 
 不過,難度必須在可以克服的範圍內。如果材料完全沒讀懂,硬要回想只會帶來挫折與錯誤的記憶。所以實務上常搭配回饋:回想之後對照原文,找出遺漏或誤解,再試一次。費曼學習法的流程——讀、用自己的話解釋、找出卡住的地方、回頭補齊——本質上就是「檢索加回饋」的循環。`;
 
-const blank=()=>({phase:'setup',depth:'normal',title:'',text:'',file:null,blocks:null,perPage:false,layout:null,chunks:[],verdict:null,idx:0,res:[],wipes:0,lapses:0,away:0,spent:0,chat:{},expl:{},explain:true,voice:false,...prefs()});
+const blank=()=>({phase:'setup',depth:'normal',title:'',text:'',file:null,blocks:null,perPage:false,layout:null,chunks:[],verdict:null,recall:null,prior:null,idx:0,res:[],wipes:0,lapses:0,away:0,spent:0,chat:{},expl:{},explain:true,voice:false,...prefs()});
 let S=blank();
 let PDF=null, T=null, W=null, qp={}, gradeCtl=null, quitArm=0;
 const D=()=>DEPTH[S.depth];
@@ -487,10 +488,12 @@ function earlier(i,withAnswers){
   return out.length?out.join('\n'):'';
 }
 function qPrompt(i){
-  const d=D(),c=S.chunks[i],prev=earlier(i,false);
+  const d=D(),c=S.chunks[i],prev=earlier(i,false),pr=priorText();
   return `你是一位使用費曼學習法的家教。學習者正依序逐段閱讀一份文件,剛讀完第 ${i+1}/${S.chunks.length} 段。作答時原文和頁面圖仍然看得到(開卷),但要在限時內不停筆、用自己的話打字回答。
 閱讀深度:${d.name}(重點:${d.guide})。
 ${c.stage?`這段是論文略讀的「${STAGES[c.stage]}」部分:只讀論文的骨架,中間有些段落刻意略過(標成「${GAP}」),不要考被略過的內容。題目聚焦在:${STAGE_FOCUS[c.stage]}。附了圖表時,可以直接考圖表。
+`:''}${pr?`學習者之前略讀過這篇(只讀骨架),略讀時的題目和回答如下。這次是精讀:不要重複略讀問過的角度,往下挖機制、前提、限制和細節;略讀時答錯、漏掉或標成缺口的地方,讀到相關段落時優先考。
+${pr}
 `:''}
 先判斷這段有沒有可以考的實質內容。封面或標題頁、課號/作者/日期/單位、只列標題的目錄或大綱、致謝、空白頁、只有「Q&A」「Thank you」之類的頁面,都算沒有。只要有任何可以解釋的概念、定義、論點、方法、數據或圖表,就算有。
 沒有實質內容時只回 JSON:{"skip":true,"reason":"一句話說這頁是什麼,繁體中文"},不要出題。
@@ -512,7 +515,7 @@ ${c.t.slice(0,6000)||NOTEXT}
 """`;
 }
 function gPrompt(i,q,a,left,voice){
-  const d=D(),c=S.chunks[i],r=S.res[i],prev=earlier(i,true);
+  const d=D(),c=S.chunks[i],r=S.res[i],prev=earlier(i,true),pr=priorText();
   const hist=r.rounds.map((x,k)=>`問${k+1}:${x.q}\n答${k+1}:${x.a||'(空白)'}\n(得分 ${x.score})`).join('\n\n');
   const fuRule=left>0
     ?`若 score < ${d.thresh},針對最關鍵的缺口提出「一個」費曼式追問(例如:為什麼會這樣?如果拿掉某條件會怎樣?舉個例子?用一個生活類比說明?),一到兩句,不要直接透露答案,也不要追問學習者已經答過的點;否則 follow_up 為空字串。`
@@ -525,7 +528,7 @@ function gPrompt(i,q,a,left,voice){
 ${c.t.slice(0,6000)||NOTEXT}
 """
 本段關鍵要點:${(r.points||[]).join(';')}
-${prev?'\n前面段落的題目與學習者寫過的內容(背景,不評分):\n'+prev+'\n':''}${hist?'\n本段之前幾輪的問答:\n'+hist+'\n':''}
+${pr?'\n學習者之前略讀這篇時寫過的內容(背景,不評分;略讀時已經正確寫過的視為已經理解):\n'+pr+'\n':''}${prev?'\n前面段落的題目與學習者寫過的內容(背景,不評分):\n'+prev+'\n':''}${hist?'\n本段之前幾輪的問答:\n'+hist+'\n':''}
 本輪問題:${q}
 本輪回答:
 """
@@ -569,6 +572,7 @@ async function grade(i,q,a,left,signal,voice){
 
 /* ---------- header ---------- */
 function chunkScore(r){if(!r?.rounds?.length)return null;return Math.round(r.rounds.reduce((s,x)=>s+x.score,0)/r.rounds.length)}
+const FIN=['done','recall','rgrade','rfb'];
 function pips(){
   const pdf=S.file?.kind==='pdf',R=document.documentElement;
   R.classList.toggle('paper',pdf);
@@ -576,8 +580,8 @@ function pips(){
   const el=$('#pips');
   $('#quit').hidden=['setup','done'].includes(S.phase);
   if(S.phase==='setup'){el.innerHTML='';return}
-  el.innerHTML=S.chunks.map((_,k)=>{const sc=chunkScore(S.res[k]);const done=k<S.idx||S.phase==='done';
-    const c=k===S.idx&&S.phase!=='done'?'now':done&&sc!=null?(sc<50?'lo':sc<75?'mid':'hi'):'';return `<i class="${c}"></i>`}).join('');
+  el.innerHTML=S.chunks.map((_,k)=>{const sc=chunkScore(S.res[k]);const done=k<S.idx||FIN.includes(S.phase);
+    const c=k===S.idx&&!FIN.includes(S.phase)?'now':done&&sc!=null?(sc<50?'lo':sc<75?'mid':'hi'):'';return `<i class="${c}"></i>`}).join('');
 }
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200)}
 
@@ -600,18 +604,18 @@ function renderSetup(){
   <p class="status" id="st"></p>
   </div>`;
   const on=(id,ev,fn)=>{const el=$(id);if(el)el.addEventListener(ev,fn)};
-  on('#src','input',e=>{S.text=e.target.value;updEst()});
+  on('#src','input',e=>{S.text=e.target.value;S.prior=null;updEst()});
   document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{S.depth=b.dataset.k;document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-checked',x===b));$('#dds').textContent=D().ds;savePrefs();updEst()});
   on('#exo','change',e=>{S.explain=e.target.checked;savePrefs()});
   on('#vo0','change',e=>{S.voice=e.target.checked;savePrefs();if(S.voice)loadCC().catch(()=>{})});
   on('#pick','click',()=>$('#fi').click());
   on('#fi','change',e=>e.target.files[0]&&loadFile(e.target.files[0]));
-  on('#demo','click',()=>{S.text=SAMPLE;S.title='範例:檢索練習與長期記憶';$('#src').value=SAMPLE;updEst()});
+  on('#demo','click',()=>{S.prior=null;S.text=SAMPLE;S.title='範例:檢索練習與長期記憶';$('#src').value=SAMPLE;updEst()});
   const m=$('#main');
   m.ondragover=e=>{e.preventDefault();$('#src')?.classList.add('over')};
   m.ondragleave=()=>$('#src')?.classList.remove('over');
   m.ondrop=e=>{e.preventDefault();$('#src')?.classList.remove('over');const f=e.dataTransfer.files[0];f&&S.phase==='setup'&&loadFile(f)};
-  on('#rmfile','click',()=>{S.file=null;S.blocks=null;S.layout=null;PDF=null;renderSetup()});
+  on('#rmfile','click',()=>{S.prior=null;S.file=null;S.blocks=null;S.layout=null;PDF=null;renderSetup()});
   on('#start','click',start);
   on('#resume','click',()=>{Object.assign(S,saved);PDF=null;resume()});
   on('#repdf','click',()=>$('#fi2').click());
@@ -644,6 +648,7 @@ const loadScript=src=>scriptP[src]||(scriptP[src]=new Promise((ok,no)=>{const s=
 function busy(m){const b=$('#busy');if(b)b.textContent=m}
 async function loadFile(f){
   const ext=(f.name.split('.').pop()||'').toLowerCase();
+  S.prior=null;
   try{
     if(ext==='pdf')await loadPdf(f);
     else if(ext==='pptx')await loadPptx(f);
@@ -979,7 +984,7 @@ function errBox(where,e,retry){
 async function start(){
   S.chunks=buildChunks();if(!S.chunks.length)return;
   if(!S.title)S.title=(S.text.trim().split('\n')[0]||'').slice(0,30);
-  S.verdict=null;S.idx=0;S.res=[];S.wipes=0;S.lapses=0;S.away=0;S.spent=0;S.chat={};S.expl={};qp={};ep={};
+  S.verdict=null;S.recall=null;S.idx=0;S.res=[];S.wipes=0;S.lapses=0;S.away=0;S.spent=0;S.chat={};S.expl={};qp={};ep={};
   if(!S.file){S.blocks=null;S.layout=null}
   ensureExpl(0);ensureQuestion(0).catch(()=>{});
   goRead(readSec(0));
@@ -990,7 +995,10 @@ async function resume(){
     $('#main').innerHTML='<div class="wrap narrow"><div class="phase"><span class="waitdot"></span><span class="lab">載入上次的 PDF…</span></div></div>';
     if(!(await restorePdf()))toast('這個瀏覽器裡找不到上次的 PDF,頁面圖會缺。回首頁可以重新選擇同一份 PDF。');
   }
-  if(S.res[S.idx]?.rounds?.length)goFb();else goRead(readSec(S.idx));
+  if(S.phase==='rfb'&&S.recall?.score!=null)goRecallFb();
+  else if(S.phase==='rgrade'&&S.recall)goRecallGrade(S.recall.a||'',!!S.recall.voice,S.recall.raw??S.recall.a??'');
+  else if(FIN.includes(S.phase)){S.recall=null;goRecall()}
+  else if(S.res[S.idx]?.rounds?.length)goFb();else goRead(readSec(S.idx));
 }
 const slideMode=c=>!!(PDF&&S.perPage&&c.pages?.length);
 const cropMode=c=>!!(PDF&&S.layout&&c.segs?.length);
@@ -1033,7 +1041,7 @@ function goRead(sec){
     ensureExpl(idx+1);
   }).catch(()=>{});
 }
-function nextChunk(){if(S.idx+1>=S.chunks.length)goDone();else{S.idx++;goRead(readSec(S.idx))}}
+function nextChunk(){if(S.idx+1>=S.chunks.length){canRecall()?goRecall():goDone()}else{S.idx++;goRead(readSec(S.idx))}}
 async function renderPages(pages){
   const box=$('#pg');if(!box||!PDF)return;
   for(const p of pages.slice(0,4)){
@@ -1078,8 +1086,11 @@ function goWrite(){
   </div></div>`;
   fillSrc(c);showEx(S.idx);
   $('#qq').textContent=q;math($('#qq'));
+  wireWrite(q,dur);
+}
+function wireWrite(q,dur,cb){
   const ta=$('#ans');
-  W={t0:now(),dur,last:now()+3000,q};
+  W={t0:now(),dur,last:now()+3000,q,cb};
   const bump=()=>{if(W)W.last=now()};
   ['input','keydown','compositionstart','compositionupdate','compositionend'].forEach(ev=>ta.addEventListener(ev,bump));
   ta.addEventListener('paste',e=>{e.preventDefault();toast('不能貼上,請用自己的話打。')});
@@ -1089,7 +1100,7 @@ function goWrite(){
   $('#vo').onchange=e=>{S.voice=e.target.checked;savePrefs();ph();if(S.voice)loadCC().then(()=>ccLive(ta),()=>{});ta.focus()};
   if(S.voice)loadCC().catch(()=>{});
   ta.addEventListener('drop',e=>e.preventDefault());
-  const src=$('.wgrid .src');['scroll','pointerdown','touchmove','wheel'].forEach(ev=>src.addEventListener(ev,bump,{passive:true}));
+  const src=$('.wgrid .src');if(src)['scroll','pointerdown','touchmove','wheel'].forEach(ev=>src.addEventListener(ev,bump,{passive:true}));
   $('#main').addEventListener('scroll',bump,{passive:true});
   $('#sub').onclick=submit;
   T={kind:'write'};
@@ -1097,8 +1108,9 @@ function goWrite(){
 }
 function submit(){
   if(!W)return;
-  const a=$('#ans').value.trim();S.spent+=Math.min(now()-W.t0,W.dur);const q=W.q;W=null;T=null;
+  const a=$('#ans').value.trim();S.spent+=Math.min(now()-W.t0,W.dur);const q=W.q,cb=W.cb;W=null;T=null;
   document.documentElement.style.setProperty('--d','0');
+  if(cb)return cb(a);
   goGrade(q,a,S.voice&&!!a);
 }
 async function goGrade(q,a,voice,raw){
@@ -1434,11 +1446,13 @@ function goDone(){
     <div><small>專注度</small><span class="num">${focus}</span></div>
     <div><small>被清空</small><span class="num">${S.wipes}</span></div>
     <div><small>切走視窗</small><span class="num">${S.away}</span></div>
+    ${S.recall?.score!=null?`<div><small>閉卷回想</small><span class="num" style="${S.recall.score<60?'color:var(--red)':''}">${S.recall.score}</span></div>`:''}
     <div><small>分鐘</small><span class="num">${Math.max(1,Math.round(S.spent/60000))}</span></div>
    </div>
    ${S.chunks.some(c=>c.stage)?`<section class="verdict"><h2>篩選卡</h2><p class="small">讀完骨架,這篇值得精讀嗎?寫下理由(不計時)。</p>
     <div class="seg" role="radiogroup" aria-label="篩選結果" id="vd">${VERDICT.map(([k,n])=>`<button role="radio" data-v="${k}" aria-checked="${S.verdict?.v===k}">${n}</button>`).join('')}</div>
-    <textarea id="vwhy" spellcheck="false" placeholder="理由:例如這篇的方法哪一步能用在我的研究,或為什麼不相關。"></textarea></section>`:''}
+    <textarea id="vwhy" spellcheck="false" placeholder="理由:例如這篇的方法哪一步能用在我的研究,或為什麼不相關。"></textarea>
+    <div class="row" id="tdw" style="margin-top:12px" ${S.verdict?.v==='deep'?'':'hidden'}><button id="todeep" class="go">開始精讀這篇 →</button><span class="small">會帶入略讀的回答,精讀不重複問同樣的角度</span></div></section>`:''}
    <div class="grid">
     <section><h2>每段分數</h2><div class="bars">${S.chunks.map((c,k)=>{const v=chunkScore(S.res[k]);return `<div class="br"><span class="small">${k+1}</span><div class="t">${v==null?'':`<i class="${v<60?'lo':''}" style="width:${v}%"></i>`}<span>${esc(S.res[k]?.skip?'不出題:'+S.res[k].reason:(c.t||'(頁面圖)').slice(0,60))}</span></div><span class="num">${v??(S.res[k]?.skip?'略':'—')}</span></div>`}).join('')}</div></section>
     <section><h2>最該回頭看的地方</h2>${gaps.length?`<ul class="pts">${gaps.map(o=>`<li><b>第 ${o.k+1} 段</b>:${esc(o.g)}</li>`).join('')}</ul>`:'<p>沒有明顯的缺口。</p>'}
@@ -1450,17 +1464,144 @@ function goDone(){
   mathAll();
   if($('#vd')){
     $('#vwhy').value=S.verdict?.why||'';
-    document.querySelectorAll('#vd button').forEach(b=>b.onclick=()=>{S.verdict={...S.verdict,v:b.dataset.v};document.querySelectorAll('#vd button').forEach(x=>x.setAttribute('aria-checked',x===b));save()});
+    document.querySelectorAll('#vd button').forEach(b=>b.onclick=()=>{S.verdict={...S.verdict,v:b.dataset.v};document.querySelectorAll('#vd button').forEach(x=>x.setAttribute('aria-checked',x===b));$('#tdw').hidden=b.dataset.v!=='deep';save()});
+    $('#todeep').onclick=toDeep;
     $('#vwhy').oninput=e=>{S.verdict={...S.verdict,why:e.target.value};save()};
   }
   $('#cp').onclick=async()=>{
     const vd=S.verdict?.v||S.verdict?.why?`## 篩選卡\n判斷:${(VERDICT.find(x=>x[0]===S.verdict.v)||[,'(未選)'])[1]}\n理由:${S.verdict.why||'(未填)'}\n\n`:'';
-    const md=`# ${S.title||'閱讀筆記'}\n深度:${D().name}・理解 ${avg}・專注 ${focus}\n\n`+vd+S.res.map((r,k)=>r?.rounds?.length?`## 第 ${k+1} 段${stageTag(S.chunks[k])}(${chunkScore(r)} 分)\n`+r.rounds.map(x=>`**Q:** ${x.q}\n\n${x.a||'(空白)'}\n\n> ${x.feedback}${x.gap?'\n> 缺口:'+x.gap:''}${x.appeal?`\n> 申訴:${x.appeal.reason}\n> 回覆:${x.appeal.reply}`:''}`).join('\n\n')+`\n\n要點:\n${(r.points||[]).map(p=>'- '+p).join('\n')}\n`+(S.expl?.[k]?.text?`\n**Claude 的解釋:**\n\n${stripSvg(S.expl[k].text)}\n`:'')+(S.chat?.[k]||[]).filter(m=>m.a).map(m=>`\n**問 Claude:** ${m.q}\n\n${m.a}\n`).join(''):'').join('\n');
+    const rc=S.recall?.score!=null?`## 閉卷回想(${S.recall.score} 分)\n${S.recall.a||'(空白)'}\n\n> ${S.recall.feedback}${S.recall.missed?.length?'\n> 漏掉:'+S.recall.missed.join(';'):''}${S.recall.wrong?.length?'\n> 記錯:'+S.recall.wrong.join(';'):''}\n\n`:'';
+    const pv=S.prior&&S.depth!=='skim'?`接續略讀${S.prior.why?'・精讀理由:'+S.prior.why:''}\n\n`:'';
+    const md=`# ${S.title||'閱讀筆記'}\n深度:${D().name}・理解 ${avg}・專注 ${focus}${S.recall?.score!=null?'・閉卷回想 '+S.recall.score:''}\n\n`+pv+vd+rc+S.res.map((r,k)=>r?.rounds?.length?`## 第 ${k+1} 段${stageTag(S.chunks[k])}(${chunkScore(r)} 分)\n`+r.rounds.map(x=>`**Q:** ${x.q}\n\n${x.a||'(空白)'}\n\n> ${x.feedback}${x.gap?'\n> 缺口:'+x.gap:''}${x.appeal?`\n> 申訴:${x.appeal.reason}\n> 回覆:${x.appeal.reply}`:''}`).join('\n\n')+`\n\n要點:\n${(r.points||[]).map(p=>'- '+p).join('\n')}\n`+(S.expl?.[k]?.text?`\n**Claude 的解釋:**\n\n${stripSvg(S.expl[k].text)}\n`:'')+(S.chat?.[k]||[]).filter(m=>m.a).map(m=>`\n**問 Claude:** ${m.q}\n\n${m.a}\n`).join(''):'').join('\n');
     try{await navigator.clipboard.writeText(md);toast('已複製成 Markdown')}
     catch{$('#cpo').innerHTML='<textarea id="copyout" readonly></textarea>';$('#copyout').value=md;$('#copyout').select();toast('請從下方框框手動複製')}
   };
   $('#again').onclick=start;
   $('#new').onclick=()=>{try{localStorage.removeItem(KEY)}catch{};S=blank();PDF=null;renderSetup()};
+}
+
+/* ---------- closed-book recall ---------- */
+const RECALL={skim:90,normal:120,deep:120};
+const canRecall=()=>S.res.filter(r=>r?.rounds?.length).length>=2&&!S.recall;
+function goRecall(){
+  S.phase='recall';W=null;T=null;save();pips();
+  const sec=RECALL[S.depth]||120;
+  $('#main').innerHTML=`<div class="wrap narrow">
+   <p class="small">最後一步・閉卷回想</p>
+   <h1>闔上原文,<span class="mark">從頭講一遍</span></h1>
+   <p class="lede">不看原文,寫下這篇在講什麼:要解決什麼問題、方法怎麼做、結果如何。只寫你記得的,想不起來就跳過,不用照順序。${sec} 秒,停筆一樣會清空。</p>
+   <p class="small">先回想再對照,比重讀更記得住。Claude 會比對每段的要點,告訴你記得哪些、漏了哪些。</p>
+   <div class="row" style="margin-top:18px"><button id="rgo" class="go">開始回想(${sec} 秒)</button><button id="rskip" class="ghost">跳過,直接看總結</button></div>
+  </div>`;
+  $('#rgo').onclick=()=>recallWrite(sec);
+  $('#rskip').onclick=()=>{S.recall={skipped:true};goDone()};
+  $('#rgo').focus();
+}
+function recallWrite(sec){
+  $('#main').innerHTML=`<div class="tbar"><i id="tb"></i></div><div class="wrap narrow">
+   <p class="q wq"><small>閉卷回想・原文已收起</small><span id="qq"></span></p>
+   <section class="ww">
+    <div class="pad" id="pad"><textarea id="ans" spellcheck="false" aria-label="閉卷回想"></textarea></div>
+    <div class="meters">
+     <span class="num" id="tl"></span><div class="mt time"><i id="tm"></i></div>
+     <span class="num" id="il" style="font-size:18px"></span><div class="mt"><i id="im"></i></div>
+    </div>
+    <div class="row" style="margin-top:16px"><button id="sub" class="ink" disabled>我說完了</button><span class="small">過半時間後才能提早交</span></div>
+    <label class="row chk" style="flex-wrap:nowrap"><input id="vo" type="checkbox" ${S.voice?'checked':''}><span>語音模式・停 ${VGRACE} 秒才清空</span></label>
+   </section></div>`;
+  $('#qq').textContent=`這篇在講什麼?問題、方法怎麼做、結果。`;
+  wireWrite(RECALL_Q,sec*1000,a=>goRecallGrade(a,S.voice&&!!a));
+}
+const RECALL_Q='閉卷回想:這篇在講什麼?問題、方法怎麼做、結果。';
+function recallPrompt(a,voice){
+  let budget=14000;
+  const parts=S.chunks.map((c,k)=>{
+    const r=S.res[k];if(!r||r.skip||!r.q)return '';
+    const t=cut(c.t,Math.min(900,Math.max(200,budget/S.chunks.length)));
+    return `【第 ${k+1} 段${c.stage?'・'+STAGES[c.stage]:''}】\n題目:${cut(r.q,120)}\n要點:${(r.points||[]).join(';')}\n原文摘錄:${t}`;
+  }).filter(Boolean).join('\n\n');
+  return `你是費曼學習法的家教。學習者剛依序讀完一份文件(${D().name}),現在原文已經收起來,要「閉卷」憑記憶寫下整份文件在講什麼。這是自由回想,在限時壓力下不停筆打字(一停筆文字就會被清空),所以不要因錯字、口語、順序或句子不完整扣分。${voice?'這是語音輸入,已轉成繁體,但可能有同音字或術語聽錯:能從上下文判斷原意就照原意算。':''}
+
+文件標題:${S.title||'(未命名)'}
+各段的題目、要點與原文摘錄:
+${parts}
+
+學習者的閉卷回想:
+"""
+${a}
+"""
+
+請比對回想內容和各段要點。評分原則:
+- 看的是整體主線:這篇要解決什麼問題、方法的核心怎麼運作、主要結果或結論。主線講對、講得出因果,就可以拿到 70 分以上;細節和數字是加分。
+- 意思正確就算記得,用詞和原文不同沒關係。不確定時用對學習者有利的解讀。
+- 只有確定和原文矛盾的才算記錯,而且要引用學習者寫的那句話。
+covered:回想中講對的重點,最多 6 條,每條一句。
+missed:最重要、但回想裡沒出現的要點,最多 4 條,依重要性排序,每條一句並標出第幾段(例如「第 3 段:…」)。
+wrong:記錯的地方,每條「你寫『…』,但原文是…」;沒有就空陣列。
+feedback:繁體中文兩三句,先說主線掌握得如何,再說最該補的一件事。
+數學式一律用 LaTeX:行內用 $...$。
+只回 JSON:{"score":0到100的整數,"covered":["…"],"missed":["…"],"wrong":["…"],"feedback":"…"}`;
+}
+async function recallGrade(a,signal,voice){
+  if(!a.trim())return{score:0,covered:[],missed:[],wrong:[],feedback:'這次沒有留下文字。回想時先寫一句最粗略的版本,例如「這篇想解決 X,方法是 Y」,再慢慢補。'};
+  if(!AI)throw{code:'not_granted'};
+  const r=parseLoose((await AI(recallPrompt(a,voice)+JSON_NOTE,{signal,cache:false,...OPUS,effort:'low'})).text);
+  if(!r||!Number.isFinite(+r.score))throw{code:'invalid_json'};
+  const L=(v,n)=>Array.isArray(v)?v.map(String).filter(Boolean).slice(0,n):[];
+  return{score:clamp(Math.round(+r.score),0,100),covered:L(r.covered,6),missed:L(r.missed,4),wrong:L(r.wrong,4),feedback:String(r.feedback||'')};
+}
+async function goRecallGrade(a,voice,raw){
+  if(voice&&raw==null){raw=a;a=await toTW(a)}
+  S.phase='rgrade';S.recall={a,...(voice?{voice:true,raw}:{})};save();pips();
+  $('#main').innerHTML=`<div class="wrap narrow"><div class="phase"><span class="waitdot"></span><span class="lab" id="gl">比對回想…</span></div>
+   <div class="ans" id="ga"></div><div id="eb"></div></div>`;
+  $('#ga').textContent=a||'(空白)';math($('#ga'));
+  const t0=now();
+  const iv=setInterval(()=>{const gl=$('#gl');if(gl)gl.textContent=`比對回想… ${Math.round((now()-t0)/1000)} 秒`},500);
+  gradeCtl=new AbortController();
+  try{
+    const g=await recallGrade(a,gradeCtl.signal,voice);
+    S.recall={...S.recall,...g};save();goRecallFb();
+  }catch(e){
+    if(e?.code==='cancelled')return;
+    noteDead(e);if($('#gl'))$('#gl').textContent='比對失敗';errBox($('#eb'),e,()=>goRecallGrade(a,voice,raw??a));
+  }finally{clearInterval(iv);gradeCtl=null}
+}
+function goRecallFb(){
+  S.phase='rfb';save();pips();
+  const g=S.recall,li=(t,xs,cls)=>xs?.length?`<h2 style="margin-top:18px">${t}</h2><ul class="pts ${cls||''}">${xs.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';
+  $('#main').innerHTML=`<div class="wrap"><div class="grid">
+   <section>
+    <p class="small">閉卷回想</p>
+    <div class="score ${g.score<60?'lo':''}">${g.score}</div>
+    <div class="ans" id="ya"></div>
+    ${g.voice&&g.raw&&g.raw!==g.a?'<details class="raw"><summary>語音辨識原文</summary><div class="ans" id="yr"></div></details>':''}
+   </section>
+   <section>
+    <p class="fbx" id="fbt"></p>
+    ${li('記得的',g.covered)}${li('漏掉的',g.missed)}${li('記錯的',g.wrong)}
+    <div class="row" style="margin-top:18px"><button id="nx" class="go">看總結</button><span class="small">Enter</span></div>
+   </section></div></div>`;
+  $('#ya').textContent=g.a||'(空白)';
+  if($('#yr'))$('#yr').textContent=g.raw;
+  $('#fbt').textContent=g.feedback||'';
+  mathAll();$('#main').scrollTop=0;
+  $('#nx').onclick=goDone;$('#nx').focus();
+}
+
+/* ---------- skim → deep ---------- */
+function priorText(){
+  const p=S.prior;if(!p?.items?.length||S.depth==='skim')return '';
+  let s=p.items.map(x=>`略讀「${STAGES[x.stage]||'段落'}」|題目:${cut(x.q,100)}|學習者寫過:「${cut(x.a,220)||'(空白)'}」(${x.score} 分)${x.gap?'|缺口:'+cut(x.gap,90):''}`).join('\n');
+  if(p.recall?.missed?.length)s+=`\n略讀後閉卷回想漏掉的:${p.recall.missed.map(m=>cut(m,80)).join(';')}`;
+  if(p.why)s+=`\n學習者判斷值得精讀的理由:${cut(p.why,200)}`;
+  return s;
+}
+function toDeep(){
+  S.prior={title:S.title,why:S.verdict?.why||'',recall:S.recall?.score!=null?{score:S.recall.score,missed:S.recall.missed||[]}:null,
+    items:S.res.map((r,k)=>r?.rounds?.length?{stage:S.chunks[k]?.stage||'',q:r.q,a:r.rounds.map(x=>x.a).filter(Boolean).join(' / '),score:chunkScore(r),gap:r.rounds.map(x=>x.gap).filter(Boolean).pop()||''}:null).filter(Boolean)};
+  S.depth='deep';start();
+  toast('開始精讀:會參考略讀時的回答,不重複問');
 }
 
 /* ---------- ticking ---------- */
@@ -1493,13 +1634,13 @@ function tick(){
   }
 }
 setInterval(tick,100);
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&['read','write'].includes(S.phase)){S.away++;save()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&(['read','write'].includes(S.phase)||S.phase==='recall'&&W)){S.away++;save()}});
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&$('.ov')){$('.ov').remove();return}
   if($('.ov'))return;
   if(e.key!=='Enter'||e.isComposing||['TEXTAREA','BUTTON','INPUT'].includes(e.target.tagName))return;
   if(S.phase==='read'){e.preventDefault();endRead()}
-  else if(S.phase==='fb'){e.preventDefault();$('#nx')?.click()}
+  else if(S.phase==='fb'||S.phase==='rfb'){e.preventDefault();$('#nx')?.click()}
 });
 $('#quit').onclick=()=>{
   const b=$('#quit');
@@ -1509,7 +1650,7 @@ $('#quit').onclick=()=>{
 
 /* ---------- boot ---------- */
 function boot(data){
-  if(data?.chunks?.length&&['read','write','grade','fb','prep'].includes(data.phase)){Object.assign(S,data);resume();return}
+  if(data?.chunks?.length&&['read','write','grade','fb','prep','recall','rgrade','rfb'].includes(data.phase)){Object.assign(S,data);resume();return}
   renderSetup();
 }
 window.claude?.hot?.snapshot?.(()=>S);
