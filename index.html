@@ -184,7 +184,7 @@ const PDFW='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.mi
 const JSZ='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
 const DEPTH={
-  skim:{name:'略讀',ds:'論文只讀骨架:摘要、引言重點、問題定義、方法骨架、主要結果、結論,圖表也考;簡報照順序大段讀・寫 90 秒(30 秒後可提早交)・不追問',units:650,pages:4,write:90,early:30,fu:0,fuWrite:0,reread:0,thresh:0,
+  skim:{name:'略讀',ds:'論文只讀骨架:摘要、引言重點、問題定義、方法骨架、主要結果、結論,圖表也考;簡報照順序大段讀・寫 90 秒(30 秒後可提早交)・低於 50 分(主旨沒抓到)才追問 1 次',units:650,pages:4,write:90,early:30,fu:1,fuWrite:45,fuP:.25,reread:0,thresh:50,
     guide:'只要抓住主旨,以及這段為什麼重要',rubric:'抓到主旨與重要性就可以給 80 分以上,不要求細節或機制'},
   normal:{name:'正常',ds:'說出核心機制・寫 2 分鐘(45 秒後可提早交)・答不好追問 1 次',units:360,pages:2,write:120,early:45,fu:1,fuWrite:60,reread:0,thresh:80,
     guide:'主旨,以及支撐它的關鍵機制或論證',rubric:'主旨正確、說到關鍵機制或論證,且是用自己的話;漏掉關鍵機制最多 70 分'},
@@ -530,7 +530,7 @@ function gPrompt(i,q,a,left,voice){
   const d=D(),c=S.chunks[i],r=S.res[i],prev=earlier(i,true),pr=priorText();
   const hist=r.rounds.map((x,k)=>`問${k+1}:${x.q}\n答${k+1}:${x.a||'(空白)'}\n(得分 ${x.score})`).join('\n\n');
   const fuRule=left>0
-    ?`若 score < ${d.thresh},針對最關鍵的缺口提出「一個」費曼式追問(例如:為什麼會這樣?如果拿掉某條件會怎樣?舉個例子?用一個生活類比說明?),一到兩句,不要直接透露答案,也不要追問學習者已經答過的點;否則 follow_up 為空字串。`
+    ?(S.depth==='skim'?`若 score < ${d.thresh}(沒抓到這段的主旨),提出「一個」只問主旨的追問,一句話就能答(例如:用一句話說,這段想解決什麼問題?),不要追問細節或機制,不要直接透露答案;否則 follow_up 為空字串。`:`若 score < ${d.thresh},針對最關鍵的缺口提出「一個」費曼式追問(例如:為什麼會這樣?如果拿掉某條件會怎樣?舉個例子?用一個生活類比說明?),一到兩句,不要直接透露答案,也不要追問學習者已經答過的點;否則 follow_up 為空字串。`)
     :'follow_up 一律為空字串。';
   return `你是費曼學習法的家教,要批改學習者「用自己的話」寫的解釋。學習者是開卷作答(原文和頁面圖看得到),在限時壓力下打字(一停筆文字就會被清空),所以不要因錯字、口語或句子不完整扣分,只評理解。${voice?'這輪回答是語音輸入,已經自動校正過,但仍可能有聽錯的字:同音字、術語寫法、語助詞和斷句都不扣分,只要讀得出意思就算數。':''}照抄或只改幾個字的原文不算理解:own_words 給低分,score 不超過 60。
 閱讀深度:${d.name}。評分標準:${d.rubric}。
@@ -580,7 +580,7 @@ async function grade(i,q,a,left,signal,voice){
   const r=await askJSON(i,gPrompt(i,q,a,left,voice),{signal,cache:false,...OPUS,effort:'low'});
   if(!r||!Number.isFinite(+r.score))throw{code:'invalid_json'};
   const n=(v,m)=>v==null||!Number.isFinite(+v)?null:clamp(Math.round(+v),0,m);
-  return{score:n(r.score,100),accuracy:n(r.accuracy,10),coverage:n(r.coverage,10),own_words:n(r.own_words,10),feedback:String(r.feedback||''),gap:String(r.gap||''),follow_up:left>0?String(r.follow_up||''):''};
+  return{score:n(r.score,100),accuracy:n(r.accuracy,10),coverage:n(r.coverage,10),own_words:n(r.own_words,10),feedback:String(r.feedback||''),gap:String(r.gap||''),follow_up:left>0&&+r.score<D().thresh?String(r.follow_up||''):''};
 }
 
 /* ---------- header ---------- */
@@ -643,7 +643,7 @@ function renderSetup(){
 function updEst(){
   const el=$('#est');if(!el)return;
   const n=buildChunks().length,d=D();
-  const per=(S.depth==='skim'&&S.layout?60:READ)+(d.early+d.write)/2+12+d.fu*.6*(d.fuWrite+d.reread+12);
+  const per=(S.depth==='skim'&&S.layout?60:READ)+(d.early+d.write)/2+12+d.fu*(d.fuP??.6)*(d.fuWrite+d.reread+12);
   el.textContent=n?`共 ${n} 段・約 ${Math.max(1,Math.round(n*per/60))} 分鐘`:'';
   updStatus();
 }
