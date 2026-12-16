@@ -781,6 +781,14 @@ async function layoutPdf(doc,tcs){
   for(const p of pages)for(const l of p.lines){const k=Math.round(l.fs*2)/2;fsw.set(k,(fsw.get(k)||0)+l.s.length)}
   const bodyFs=[...fsw].sort((a,b)=>b[1]-a[1])[0]?.[0]||10;
   const isBodyFs=l=>Math.abs(l.fs-bodyFs)<=bodyFs*.12;
+  // usual gap between two lines of the same paragraph
+  const gaps=[];
+  for(const p of pages){
+    const ls=p.lines.filter(isBodyFs).sort((a,b)=>a.top-b.top);
+    for(let k=1;k<ls.length;k++)for(let j=k-1;j>=Math.max(0,k-4);j--){const a=ls[j],b=ls[k];if(Math.abs(a.x0-b.x0)<bodyFs*2){const g=b.top-a.bot;if(g>-bodyFs*.3&&g<bodyFs*.6)gaps.push(g);break}}
+  }
+  gaps.sort((a,b)=>a-b);
+  const bodyGap=gaps.length?gaps[gaps.length>>1]:bodyFs*.15;
   // running headers/footers and page numbers
   const norm=s=>s.toLowerCase().replace(/\d+/g,'#').replace(/\s+/g,' ');
   const seen=new Map();
@@ -823,7 +831,13 @@ async function layoutPdf(doc,tcs){
       // caption lines: this one plus tightly spaced lines below it in the same column
       const cap=[l];
       const below=p.lines.filter(o=>!o.rm&&o!==l&&inCol(o,col)&&o.top>=l.top).sort((a,b)=>a.top-b.top);
-      for(const o of below){const last=cap[cap.length-1];if(o.top-last.bot<l.fs*.6&&Math.abs(o.fs-l.fs)<.6&&!CAPRE.test(o.s))cap.push(o);else break}
+      let cg=-1;
+      for(const o of below){
+        const last=cap[cap.length-1],g=o.top-last.bot;
+        if(g>=l.fs*.6||Math.abs(o.fs-l.fs)>=.6||CAPRE.test(o.s)||cap.length>=8)break;
+        if(g>Math.max(cg,bodyGap)+l.fs*.2)break;
+        cg=Math.max(cg,g);cap.push(o);
+      }
       const cTop=Math.min(...cap.map(o=>o.top)),cBot=Math.max(...cap.map(o=>o.bot));
       const others=p.lines.filter(o=>!cap.includes(o)&&inCol(o,col)&&bodyLike(o,p));
       // a paragraph's short last line still counts as text, not as part of the figure
@@ -1292,17 +1306,22 @@ async function askText(i,input,opts){
   try{return await AI(input,{...opts,images:imgs})}
   catch(e){if(e?.code==='images_unavailable'||e?.code==='image_rejected'){IMG=null;return AI(input,opts)}throw e}
 }
+function explLimits(c){
+  const u=units(c.t||''),secs=(c.t||'').split('\n\n').filter(x=>/^(\d+(\.\d+)*\.?|[IVX]+\.|[A-Z]\.)\s+\S.{0,80}$/.test(x.split('\n')[0].trim())).length;
+  const lim=clamp(Math.round(u*.5/10)*10,150,420),pts=clamp(Math.max(Math.ceil(u/150),secs),2,6);
+  return `關鍵最多 ${pts} 點;全部不超過 ${lim} 字,有例子時不超過 ${lim+80} 字。`;
+}
 function explPrompt(i){
   const c=S.chunks[i],prev=earlier(i,false);
   return `你是技術教材的解說員。學習者正在逐段閱讀「${S.title||'一份文件'}」。請用繁體中文解釋最後附上的「本段原文」,讓沒讀過的人也能看懂。
 
 ${STE}
 
-寫得短。依序寫下面幾部分,沒有的部分就略過,每部分用標籤開頭:
-重點:這段在講什麼,1 句。
-關鍵:最多 3 點,每點一句(術語定義、關鍵步驟,或圖表在呈現什麼)。
+寫得精簡,但要涵蓋整段:本段有幾個小節或主題,每個都要講到,不能只講第一個。依序寫下面幾部分,沒有的部分就略過,每部分用標籤開頭:
+重點:這段在講什麼,1 到 2 句。
+關鍵:每點一句(術語定義、關鍵步驟、論點,或圖表在呈現什麼)。每個小節或主題至少一點,點數上限見最後的「本段要求」。
 例子:只有演算法、公式或流程才寫,拿一個很小的例子走過,最多 4 步。
-全部不超過 150 字;有例子時不超過 220 字。只寫解釋,不要開場白和結語。
+字數上限見最後的「本段要求」。只寫解釋,不要開場白和結語。
 圖解:只在本段有演算法步驟、流程、結構或階層、網路或圖(節點和邊)、矩陣,或逐步追蹤變數時才畫,而且圖要能幫助理解。純概念、定義,或附上的頁面圖片已經有同樣的圖時,不要畫,也不要寫這個標籤。
 要畫時,在文字最後另起一行寫「圖解:」,下一行直接輸出一個 <svg>…</svg>(不要用 Markdown 程式碼區塊包起來),之後不再寫任何字。畫圖規則:
 - 根元素寫 xmlns="http://www.w3.org/2000/svg" 和 viewBox,寬 480 到 640。不寫 width 和 height。
@@ -1314,6 +1333,7 @@ ${STE}
 
 ${bgBlock()}
 以下是每段不同的部分。現在在第 ${i+1}/${S.chunks.length} 段。
+本段要求:${explLimits(c)}
 ${prev?'前面段落:\n'+prev+'\n\n':''}本段原文:
 """
 ${c.t.slice(0,6000)||NOTEXT}
