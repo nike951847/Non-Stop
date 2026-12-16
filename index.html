@@ -136,6 +136,9 @@ p.text.gone{opacity:0;filter:blur(6px)}
 #chat .cq{font-weight:700;margin:14px 0 4px}
 #chat .ca{white-space:pre-wrap;background:var(--panel);border-radius:12px;padding:12px 14px;line-height:1.75}
 #askf{margin-top:12px}
+#askf.float{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(760px,calc(100% - 24px));margin:0;z-index:5;background:var(--bg);border:2px solid var(--ink);border-radius:14px;padding:8px;box-shadow:0 10px 30px rgba(0,0,0,.2);flex-wrap:nowrap}
+#askf.float::before{content:'問 Claude・往上捲可以看原文';position:absolute;top:-22px;left:6px;font-size:12px;color:var(--mute);background:var(--bg);padding:0 6px;border-radius:6px}
+#askf.float input{flex:1;min-width:0}
 #askq{flex:1 1 220px;min-height:44px;border:2px solid var(--line);border-radius:10px;background:var(--bg);padding:8px 12px;font-size:16px}
 .ex{margin:18px 0;border:2px solid var(--ink);border-radius:14px;padding:0 16px;max-width:900px}
 .ex summary{cursor:pointer;font-weight:700;padding:10px 0;min-height:44px;display:flex;align-items:center}
@@ -1211,7 +1214,16 @@ function renderChat(){
 }
 function bindAsk(){
   renderChat();
-  $('#askf').onsubmit=e=>{e.preventDefault();const v=$('#askq').value.trim();if(!v||chatCtl)return;$('#askq').value='';askClaude(v)};
+  const f=$('#askf'),q=$('#askq'),ph=document.createElement('div');
+  const upd=()=>{
+    const on=!!q.value.trim(),fl=f.classList.contains('float');
+    if(on&&!fl){ph.style.height=f.offsetHeight+'px';f.before(ph);f.classList.add('float')}
+    else if(!on&&fl){f.classList.remove('float');ph.remove()}
+  };
+  q.addEventListener('input',upd);
+  q.addEventListener('keydown',e=>{if(e.key==='Escape'&&f.classList.contains('float')){e.stopPropagation();q.blur()}});
+  f.onsubmit=e=>{e.preventDefault();const v=q.value.trim();if(!v||chatCtl)return;q.value='';upd();askClaude(v);
+    requestAnimationFrame(()=>[...document.querySelectorAll('#chat .cq')].pop()?.scrollIntoView({behavior:'smooth',block:'start'}))};
 }
 const DOC_MAX=60000;
 const docText=()=>S.blocks?S.blocks.map(b=>b.t||'').filter(Boolean).join('\n\n'):(S.text||'');
