@@ -506,8 +506,8 @@ ${c.stage?`這段是論文略讀的「${STAGES[c.stage]}」部分:只讀論文�
 `:''}${pr?`學習者之前略讀過這篇(只讀骨架),略讀時的題目和回答如下。這次是精讀:不要重複略讀問過的角度,往下挖機制、前提、限制和細節;略讀時答錯、漏掉或標成缺口的地方,讀到相關段落時優先考。
 ${pr}
 `:''}
-先判斷這段有沒有可以考的實質內容。封面或標題頁、課號/作者/日期/單位、只列標題的目錄或大綱、致謝、空白頁、只有「Q&A」「Thank you」之類的頁面,都算沒有。只要有任何可以解釋的概念、定義、論點、方法、數據或圖表,就算有。
-沒有實質內容時只回 JSON:{"skip":true,"reason":"一句話說這頁是什麼,繁體中文"},不要出題。
+先判斷這段有沒有可以考的實質內容。判斷的對象是「整段」:這段可能包含好幾頁或好幾張投影片,只要其中任何一頁有實質內容,就不能 skip,要針對有內容的頁出題,沒內容的頁直接忽略。只有每一頁都沒有實質內容時才 skip。下面這些頁面算沒有內容:封面或標題頁、課號/作者/日期/單位、只列標題的目錄或大綱、致謝、空白頁、只有「Q&A」「Thank you」之類的頁面,都算沒有。只要有任何可以解釋的概念、定義、論點、方法、數據或圖表,就算有。
+整段都沒有實質內容時只回 JSON:{"skip":true,"reason":"一句話說這段是什麼,繁體中文"},不要出題。
 
 有實質內容時,請出「一題」,要求學習者用自己的話解釋這段的核心內容,就像在教一個聰明但沒讀過這份文件的高中生。
 - 題目要具體,指向這段最重要的概念或論證${S.depth==='deep'?',可以要求說明機制、前提或限制':',不要問細枝末節的數字或人名'}。
@@ -563,7 +563,10 @@ feedback、gap、follow_up 裡的數學式一律用 LaTeX:行內用 $...$,獨立
 async function askQuestion(i){
   if(!AI)throw{code:aiState==='dead'?'not_granted':'upstream_error'};
   if(i>0)await bgReady();
-  const r=await askJSON(i,qPrompt(i),{modelTier:"quick"});
+  let r=await askJSON(i,qPrompt(i),{modelTier:"quick"});
+  const c=S.chunks[i];
+  if(r&&r.skip===true&&(c.pages?.length||0)>=2&&units(c.t||'')>=60)
+    r=await askJSON(i,qPrompt(i)+`\n\n注意:這段有 ${c.pages.length} 頁,而且有不少文字,不能 skip。忽略封面或目錄頁,針對其他有內容的頁出題。`,{modelTier:"quick"});
   if(r&&r.skip===true)return{skip:true,reason:String(r.reason||'沒有要考的內容')};
   if(!r||typeof r.question!=='string'||!r.question.trim())throw{code:'invalid_json'};
   return{q:r.question.trim(),points:Array.isArray(r.points)?r.points.map(String).slice(0,6):[]};
