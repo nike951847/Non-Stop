@@ -29,7 +29,8 @@ async function resume(){
   else if(S.res[S.idx]?.rounds?.length)goFb();else goRead(readSec(S.idx));
 }
 const slideMode=c=>!!(PDF&&S.perPage&&c.pages?.length);
-const cropMode=c=>!!(PDF&&S.layout&&c.segs?.length);
+// a chunk touching a messy page shows whole pages instead of crops
+const cropMode=c=>!!(PDF&&S.layout&&c.segs?.length&&!(c.pages||[]).some(p=>S.layout.pages[p-1]?.messy));
 const visual=c=>slideMode(c)||cropMode(c);
 function srcBlock(c){
   if(visual(c))return '<div class="pages" id="pg"></div><details class="raw"><summary>抽出的文字</summary><p class="text" id="tx"></p></details>';

@@ -84,6 +84,14 @@ async function layoutPdf(doc,tcs){
   }
   const inCol=(l,col)=>col==='F'||l.col===col||l.col==='F';
   const bodyLike=(l,p)=>!l.rm&&isBodyFs(l)&&l.s.length>=25&&(l.x1-l.x0)>=.5*((p.cols[l.col]||p.cols.F)[1]-(p.cols[l.col]||p.cols.F)[0]);
+  // messy pages (cheat sheets, posters, dense tables): less than half of the text sits in
+  // full-width body lines. Cropping those cuts through boxes and tables, so they are shown whole.
+  // Short pages (a last page with a figure) are left alone.
+  for(const p of pages){
+    const live=p.lines.filter(l=>!l.rm),all=live.reduce((a,l)=>a+l.s.length,0);
+    const body=live.filter(l=>bodyLike(l,p)).reduce((a,l)=>a+l.s.length,0);
+    p.messy=all>=1200&&body/all<.5;
+  }
   // figures and tables, found from their captions
   const figs=[],have=new Set();
   pages.forEach((p,pi)=>{
@@ -188,7 +196,7 @@ async function layoutPdf(doc,tcs){
       prev={pi,l,h:hd};
     }
   }
-  const lay={pages:pages.map(p=>({W:p.W,H:p.H,cols:p.cols})),figs,meta};
+  const lay={pages:pages.map(p=>({W:p.W,H:p.H,cols:p.cols,...(p.messy?{messy:true}:{})})),figs,meta};
   return{blocks,lay};
 }
 function attachFigs(chunks){

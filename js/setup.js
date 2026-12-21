@@ -131,15 +131,18 @@ async function loadPdf(f){
   }
   const med=blocks.map(b=>units(b.t)).sort((a,b)=>a-b)[blocks.length>>1];
   const noText=blocks.every(b=>units(b.t)<8);
-  PDF=doc;S.blocks=blocks;S.perPage=med<300;S.layout=null;
+  PDF=doc;S.blocks=blocks;S.perPage=med<300;S.dense=false;S.layout=null;
   if(!S.perPage&&!noText){
     try{
-      const r=await layoutPdf(doc,tcs);
+      const r=await layoutPdf(doc,tcs),N0=doc.numPages;
       const u=r.blocks.reduce((a,b)=>a+units(b.t),0),u0=blocks.reduce((a,b)=>a+units(b.t),0);
-      if(r.blocks.length&&u>=u0*.5){S.blocks=r.blocks;S.layout=r.lay}
+      const messy=r.lay.pages.filter(p=>p.messy).length;
+      // mostly messy pages: skip the paper layout and show whole pages next to the text
+      if(messy>N0*.5){S.perPage=true;S.dense=true}   // cheat sheets and the like: page by page, like slides
+      else if(r.blocks.length&&u>=u0*.5){S.blocks=r.blocks;S.layout=r.lay}
     }catch(e){console.error(e)}
   }
-  S.file={name:f.name,kind:'pdf',info:`${doc.numPages} 頁・${S.perPage?'簡報:依深度把幾頁合成一段・附原頁面圖':S.layout?'論文:依字數分段・顯示對應的原文區塊,已去掉頁首頁尾、行號和註腳':'論文:依字數分段・附原頁面圖'}${noText?'・沒有文字,全靠看圖':''}`};
+  S.file={name:f.name,kind:'pdf',info:`${doc.numPages} 頁・${S.dense?'版面複雜:整頁顯示,依深度把幾頁合成一段':S.perPage?'簡報:依深度把幾頁合成一段・附原頁面圖':S.layout?'論文:依字數分段・顯示對應的原文區塊,已去掉頁首頁尾、行號和註腳':'論文:依字數分段・附原頁面圖'}${noText?'・沒有文字,全靠看圖':''}`};
   S.title=(S.layout?.meta?.title||'').slice(0,120)||f.name.replace(/\.pdf$/i,'');
 }
 async function loadPptx(f){
