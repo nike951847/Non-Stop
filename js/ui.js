@@ -38,6 +38,9 @@ const ui={
      ${appeal?ui.button('這題批改不對',{id:'apb',kind:'ghost'}):''}</div>`;
   },
 
+  // the question being reviewed, collapsed; fill #fbq with textContent afterwards
+  question:(q,{label='題目'}={})=>`<details class="qd"><summary>${label}</summary><p class="q" id="fbq"></p></details>`,
+
   // the learner's own answer, plus the raw dictation when voice changed it
   mine:(x,rawLabel)=>`<div class="ans" id="ya"></div>${x.voice&&x.raw&&x.raw!==x.a?`<details class="raw"><summary>${rawLabel}</summary><div class="ans" id="yr"></div></details>`:''}`,
 
