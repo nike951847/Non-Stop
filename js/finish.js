@@ -55,6 +55,23 @@ function reviewMd(gaps){
   return `# ${S.title||'閱讀筆記'}:最該回頭看的地方\n${day}\n\n`+gaps.map(o=>{const r=S.res[o.k]||{};
     return `## 第 ${o.k+1} 段\n${r.q?`**題目:** ${r.q}\n\n`:''}**缺口:** ${o.g}\n${(r.points||[]).length?`\n要點:\n${r.points.map(p=>'- '+p).join('\n')}\n`:''}`}).join('\n');
 }
+function notesFull({avg,focus}){
+  const vd=S.verdict?.v||S.verdict?.why?`## 篩選卡\n判斷:${(VERDICT.find(x=>x[0]===S.verdict.v)||[,'(未選)'])[1]}\n理由:${S.verdict.why||'(未填)'}\n\n`:'';
+  const rc=S.recall?.score!=null?`## 閉卷回想(${S.recall.score} 分)\n${S.recall.a||'(空白)'}\n\n> ${S.recall.feedback}${S.recall.missed?.length?'\n> 漏掉:'+S.recall.missed.join(';'):''}${S.recall.wrong?.length?'\n> 記錯:'+S.recall.wrong.join(';'):''}\n\n`:'';
+  const pv=S.prior&&S.depth!=='skim'?`接續略讀${S.prior.why?'・精讀理由:'+S.prior.why:''}\n\n`:'';
+  const bgmd=S.bg?.text?`## 背景卡\n${S.bg.text}\n\n`:'';
+  return `# ${S.title||'閱讀筆記'}\n深度:${D().name}・理解 ${avg}・專注 ${focus}${S.recall?.score!=null?'・閉卷回想 '+S.recall.score:''}\n\n`+pv+vd+rc+bgmd+S.res.map((r,k)=>r?.rounds?.length?`## 第 ${k+1} 段${stageTag(S.chunks[k])}(${chunkScore(r)} 分)\n`+r.rounds.map(x=>`**Q:** ${x.q}\n\n${x.a||'(空白)'}\n\n> ${x.feedback}${x.gap?'\n> 缺口:'+x.gap:''}${x.appeal?`\n> 申訴:${x.appeal.reason}\n> 回覆:${x.appeal.reply}`:''}`).join('\n\n')+`\n\n要點:\n${(r.points||[]).map(p=>'- '+p).join('\n')}\n`+(S.expl?.[k]?.text?`\n**Claude 的解釋:**\n\n${stripSvg(S.expl[k].text)}\n`:'')+(S.chat?.[k]||[]).filter(m=>m.a).map(m=>`\n**問 Claude:** ${m.q}\n\n${m.a}\n`).join(''):'').join('\n');
+}
+function notesBrief({avg,focus}){
+  const one=(t,n)=>{t=String(t||'').replace(/\s+/g,' ').trim();return t.length>n?t.slice(0,n)+'…':t};
+  const vd=S.verdict?.v||S.verdict?.why?`篩選卡:${(VERDICT.find(x=>x[0]===S.verdict.v)||[,'(未選)'])[1]}${S.verdict.why?'・'+one(S.verdict.why,80):''}\n\n`:'';
+  const blocks=S.res.map((r,k)=>{
+    if(!r?.rounds?.length)return '';
+    const last=r.rounds[r.rounds.length-1],gap=r.rounds.map(x=>x.gap).filter(Boolean).pop();
+    return `### 第 ${k+1} 段(${chunkScore(r)} 分)\n**Q:** ${one(r.rounds[0].q,200)}\n你答:${one(last.a,80)||'(空白)'}\n`+(gap?`缺口:${one(gap,160)}\n`:'')+((r.points||[]).length?(r.points||[]).map(p=>'- '+one(p,120)).join('\n')+'\n':'');
+  }).filter(Boolean).join('\n');
+  return `# ${S.title||'閱讀筆記'}(精簡)\n深度:${D().name}・理解 ${avg}・專注 ${focus}${S.recall?.score!=null?'・閉卷回想 '+S.recall.score:''}\n\n`+vd+blocks;
+}
 function goDone(){
   chatCtl?.abort();stopExpl();
   gradeCtl?.abort();T=null;W=null;
@@ -81,7 +98,7 @@ function goDone(){
    <dl class="stats">${st('理解分數',avg)}${st('專注度',focus)}${S.recall?.score!=null?st('閉卷回想',S.recall.score):''}${st('被清空',S.wipes)}${st('切走視窗',S.away)}</dl>
    <p class="small">專注度 = 100 − 8×被清空 − 4×停筆沒字 − 6×切走視窗</p>
    <section class="review"><h2>最該回頭看的地方</h2>${gaps.length?`<ul class="pts">${gaps.map(o=>`<li><b>第 ${o.k+1} 段</b>:${esc(o.g)}</li>`).join('')}</ul>${ui.button('存成檔案',{id:'rvsave'})}<div id="rvo"></div>`:'<p>沒有明顯的缺口。</p>'}</section>
-   ${ui.actions(`${ui.button('複製筆記',{id:'cp'})}${ui.button('同一份再讀一次',{id:'again'})}${ui.button('讀新的一份',{id:'new',kind:'go'})}`)}
+   ${ui.actions(`${ui.button('複製筆記',{id:'cp'})}${ui.button('複製完整筆記',{id:'cpf',kind:'ghost'})}${ui.button('同一份再讀一次',{id:'again'})}${ui.button('讀新的一份',{id:'new',kind:'go'})}`)}
    <div id="cpo"></div>
   </div>`;
   document.querySelectorAll('.look-btn').forEach(b=>b.onclick=()=>{const el=$('#lk'+b.dataset.k),open=el.hidden;el.hidden=!open;b.setAttribute('aria-expanded',open);b.textContent=open?'收起':'回去看'});
@@ -99,15 +116,12 @@ function goDone(){
     $('#todeep').onclick=toDeep;
     $('#vwhy').oninput=e=>{S.verdict={...S.verdict,why:e.target.value};save()};
   }
-  $('#cp').onclick=async()=>{
-    const vd=S.verdict?.v||S.verdict?.why?`## 篩選卡\n判斷:${(VERDICT.find(x=>x[0]===S.verdict.v)||[,'(未選)'])[1]}\n理由:${S.verdict.why||'(未填)'}\n\n`:'';
-    const rc=S.recall?.score!=null?`## 閉卷回想(${S.recall.score} 分)\n${S.recall.a||'(空白)'}\n\n> ${S.recall.feedback}${S.recall.missed?.length?'\n> 漏掉:'+S.recall.missed.join(';'):''}${S.recall.wrong?.length?'\n> 記錯:'+S.recall.wrong.join(';'):''}\n\n`:'';
-    const pv=S.prior&&S.depth!=='skim'?`接續略讀${S.prior.why?'・精讀理由:'+S.prior.why:''}\n\n`:'';
-    const bgmd=S.bg?.text?`## 背景卡\n${S.bg.text}\n\n`:'';
-    const md=`# ${S.title||'閱讀筆記'}\n深度:${D().name}・理解 ${avg}・專注 ${focus}${S.recall?.score!=null?'・閉卷回想 '+S.recall.score:''}\n\n`+pv+vd+rc+bgmd+S.res.map((r,k)=>r?.rounds?.length?`## 第 ${k+1} 段${stageTag(S.chunks[k])}(${chunkScore(r)} 分)\n`+r.rounds.map(x=>`**Q:** ${x.q}\n\n${x.a||'(空白)'}\n\n> ${x.feedback}${x.gap?'\n> 缺口:'+x.gap:''}${x.appeal?`\n> 申訴:${x.appeal.reason}\n> 回覆:${x.appeal.reply}`:''}`).join('\n\n')+`\n\n要點:\n${(r.points||[]).map(p=>'- '+p).join('\n')}\n`+(S.expl?.[k]?.text?`\n**Claude 的解釋:**\n\n${stripSvg(S.expl[k].text)}\n`:'')+(S.chat?.[k]||[]).filter(m=>m.a).map(m=>`\n**問 Claude:** ${m.q}\n\n${m.a}\n`).join(''):'').join('\n');
-    try{await navigator.clipboard.writeText(md);toast('已複製成 Markdown')}
+  const copyMd=async(md,msg)=>{
+    try{await navigator.clipboard.writeText(md);toast(msg)}
     catch{$('#cpo').innerHTML='<textarea id="copyout" readonly></textarea>';$('#copyout').value=md;$('#copyout').select();toast('請從下方框框手動複製')}
   };
+  $('#cp').onclick=()=>copyMd(notesBrief({avg,focus}),'已複製精簡筆記');
+  $('#cpf').onclick=()=>copyMd(notesFull({avg,focus}),'已複製完整筆記');
   $('#again').onclick=start;
   $('#new').onclick=()=>{try{localStorage.removeItem(KEY)}catch{};S=blank();PDF=null;renderSetup()};
 }
