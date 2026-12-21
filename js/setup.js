@@ -1,0 +1,149 @@
+/* Non-stop · header, setup screen, file loading */
+/* ---------- header ---------- */
+function chunkScore(r){if(!r?.rounds?.length)return null;return Math.round(r.rounds.reduce((s,x)=>s+x.score,0)/r.rounds.length)}
+const FIN=['done','recall','rgrade','rfb'];
+function pips(){
+  const pdf=S.file?.kind==='pdf',R=document.documentElement;
+  R.classList.toggle('paper',pdf);
+  if(pdf)R.style.setProperty('color-scheme','light','important');else R.style.removeProperty('color-scheme');
+  const el=$('#pips');
+  $('#quit').hidden=['setup','done'].includes(S.phase);
+  if(S.phase==='setup'){el.innerHTML='';return}
+  el.innerHTML=S.chunks.map((_,k)=>{const sc=chunkScore(S.res[k]);const done=k<S.idx||FIN.includes(S.phase);
+    const c=k===S.idx&&!FIN.includes(S.phase)?'now':done&&sc!=null?(sc<50?'lo':sc<75?'mid':'hi'):'';return `<i class="${c}"></i>`}).join('');
+}
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200)}
+
+/* ---------- SETUP ---------- */
+function renderSetup(){
+  S.phase='setup';pips();
+  const saved=loadSaved();
+  $('#main').innerHTML=`<div class="wrap narrow">
+  <h1>讀完就闔上,<span class="mark">講給自己聽</span></h1>
+  <p class="lede">每段先讀 ${READ} 秒,再看著原文、用自己的話回答 Claude 的問題;看不懂可以隨時問 Claude。打字不能停,停 ${GRACE} 秒文字就清空(語音模式 ${VGRACE} 秒)。只能往前,不能跳段。</p>
+  ${saved?`<div class="file"><b>上次讀到:${esc(saved.title||'未命名')}・第 ${saved.idx+1}/${saved.chunks.length} 段</b>${saved.file?.kind==='pdf'?`<button id="resume" class="ink">繼續</button><button id="repdf">重新選 PDF 繼續</button><input id="fi2" type="file" accept=".pdf,application/pdf" hidden>`:'<button id="resume" class="ink">繼續</button>'}<button id="drop" class="ghost">捨棄</button></div>`:''}
+  ${S.file?`<div class="file"><b>${esc(S.file.name)}</b><span class="small">${esc(S.file.info)}</span><button id="rmfile" class="ghost">移除</button></div>`
+   :`<textarea id="src" spellcheck="false" placeholder="貼上論文內文,或把 PDF/PPTX 拖進來。段落之間空一行。">${esc(S.text)}</textarea>`}
+  <div class="row" style="margin-top:8px"><button id="pick">選 PDF / PPTX / TXT</button>${S.file?'':'<button id="demo" class="ghost">放範例試試</button>'}<span class="small" id="busy"></span><input id="fi" type="file" accept=".pdf,.pptx,.txt,.md,application/pdf" hidden></div>
+  <div class="seg" role="radiogroup" aria-label="閱讀深度">${Object.entries(DEPTH).map(([k,d])=>`<button role="radio" data-k="${k}" aria-checked="${S.depth===k}">${d.name}</button>`).join('')}</div>
+  <p class="small" id="dds">${D().ds}</p>
+  <label class="row chk"><input id="exo" type="checkbox" ${S.explain?'checked':''}> 每段附上 Claude 的解釋(Opus,中文簡明寫法)</label>
+  <label class="row chk"><input id="vo0" type="checkbox" ${S.voice?'checked':''}> 語音模式:用系統聽寫回答,自動轉繁體並校正術語</label>
+  <label class="row chk"><input id="bk0" type="checkbox" ${S.brk?'checked':''}> 每專心 20 分鐘,休息 60 秒(不離開頁面)</label>
+  <div class="row" style="margin-top:18px"><button id="start" class="go">開始閱讀</button><span id="est"></span></div>
+  <p class="status" id="st"></p>
+  </div>`;
+  const on=(id,ev,fn)=>{const el=$(id);if(el)el.addEventListener(ev,fn)};
+  on('#src','input',e=>{S.text=e.target.value;S.prior=null;updEst()});
+  document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{S.depth=b.dataset.k;document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-checked',x===b));$('#dds').textContent=D().ds;savePrefs();updEst()});
+  on('#exo','change',e=>{S.explain=e.target.checked;savePrefs()});
+  on('#bk0','change',e=>{S.brk=e.target.checked;savePrefs()});
+  on('#vo0','change',e=>{S.voice=e.target.checked;savePrefs();if(S.voice)loadCC().catch(()=>{})});
+  on('#pick','click',()=>$('#fi').click());
+  on('#fi','change',e=>e.target.files[0]&&loadFile(e.target.files[0]));
+  on('#demo','click',()=>{S.prior=null;S.text=SAMPLE;S.title='範例:檢索練習與長期記憶';$('#src').value=SAMPLE;updEst()});
+  const m=$('#main');
+  m.ondragover=e=>{e.preventDefault();$('#src')?.classList.add('over')};
+  m.ondragleave=()=>$('#src')?.classList.remove('over');
+  m.ondrop=e=>{e.preventDefault();$('#src')?.classList.remove('over');const f=e.dataTransfer.files[0];f&&S.phase==='setup'&&loadFile(f)};
+  on('#rmfile','click',()=>{S.prior=null;S.file=null;S.blocks=null;S.layout=null;PDF=null;renderSetup()});
+  on('#start','click',start);
+  on('#resume','click',()=>{Object.assign(S,saved);PDF=null;resume()});
+  on('#repdf','click',()=>$('#fi2').click());
+  on('#fi2','change',async e=>{const f=e.target.files[0];if(!f)return;
+    try{const doc=await openPdf(f);if(f.name!==saved.file.name)toast('檔名和上次不同,頁面圖可能對不上。');Object.assign(S,saved);PDF=doc;resume()}
+    catch(err){console.error(err);toast('讀取檔案失敗:'+(err.message||err));busy('')}});
+  on('#drop','click',()=>{try{localStorage.removeItem(KEY)}catch{};renderSetup()});
+  updEst();
+}
+function updEst(){
+  const el=$('#est');if(!el)return;
+  const n=buildChunks().length,d=D();
+  const per=(S.depth==='skim'&&S.layout?60:READ)+(d.early+d.write)/2+12+d.fu*(d.fuP??.6)*(d.fuWrite+d.reread+12);
+  el.textContent=n?`共 ${n} 段・約 ${Math.max(1,Math.round(n*per/60))} 分鐘`:'';
+  updStatus();
+}
+function updStatus(){
+  const st=$('#st'),b=$('#start');if(!st||!b)return;
+  const n=$('#est')?.textContent;
+  st.className='status';
+  if(aiState==='wait'){st.textContent='連線 Claude 中…';b.disabled=true;return}
+  if(aiState!=='on'){st.className='status bad';st.textContent=aiState==='dead'?'這個頁面沒有取得使用 Claude 的權限。重新整理頁面,在詢問時按允許。':'這個頁面要在 Claude App 或 claude.ai 裡開啟,才能出題和批改。';b.disabled=true;return}
+  st.textContent='出題和批改使用你自己的 Claude 帳號,第一次開始時會詢問是否允許。';
+  b.disabled=!n;
+}
+
+/* ---------- file loading ---------- */
+const scriptP={};
+const loadScript=src=>scriptP[src]||(scriptP[src]=new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{delete scriptP[src];no(new Error('無法載入解析器'))};document.head.append(s)}));
+function busy(m){const b=$('#busy');if(b)b.textContent=m}
+async function loadFile(f){
+  const ext=(f.name.split('.').pop()||'').toLowerCase();
+  S.prior=null;
+  try{
+    if(ext==='pdf')await loadPdf(f);
+    else if(ext==='pptx')await loadPptx(f);
+    else if(['txt','md','markdown'].includes(ext)||f.type.startsWith('text/')){S.text=await f.text();S.file=null;S.blocks=null;S.layout=null;PDF=null;S.title=f.name.replace(/\.[^.]+$/,'')}
+    else{toast('只支援 PDF、PPTX、TXT、MD');return}
+    renderSetup();
+  }catch(e){console.error(e);toast('讀取檔案失敗:'+(e.message||e));busy('')}
+}
+function idb(){return new Promise((ok,no)=>{const r=indexedDB.open('feynman-read',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+async function idbPut(v){try{const db=await idb();await new Promise((ok,no)=>{const t=db.transaction('f','readwrite');t.objectStore('f').put(v,'pdf');t.oncomplete=ok;t.onerror=()=>no(t.error)})}catch(e){console.warn(e)}}
+async function idbGet(){try{const db=await idb();return await new Promise((ok,no)=>{const q=db.transaction('f').objectStore('f').get('pdf');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})}catch{return null}}
+async function openPdfData(buf){
+  busy('載入 PDF 解析器…');
+  await loadScript(PDFW);await loadScript(PDFJS);
+  blobCache.clear();
+  return window.pdfjsLib.getDocument({data:new Uint8Array(buf),isEvalSupported:false}).promise;
+}
+async function openPdf(f){
+  const buf=await f.arrayBuffer();
+  idbPut({name:f.name,size:f.size,buf:buf.slice(0)});
+  return openPdfData(buf);
+}
+async function restorePdf(){
+  if(PDF||S.file?.kind!=='pdf')return true;
+  const r=await idbGet();
+  if(!r||r.name!==S.file.name)return false;
+  try{PDF=await openPdfData(r.buf.slice(0));return true}catch(e){console.error(e);return false}
+}
+async function loadPdf(f){
+  const doc=await openPdf(f);
+  const blocks=[],tcs=[];let stop=false;
+  for(let i=1;i<=doc.numPages&&!stop;i++){
+    busy(`解析第 ${i} / ${doc.numPages} 頁…`);
+    const tc=await (await doc.getPage(i)).getTextContent();tcs.push(tc);
+    let s='';for(const it of tc.items){s+=it.str;if(it.hasEOL)s+='\n'}
+    if(i>doc.numPages*.5){const m=s.match(/(^|\n)\s*(References|REFERENCES|Bibliography|BIBLIOGRAPHY|參考文獻|参考文献)\s*(\n|$)/);if(m){s=s.slice(0,m.index);stop=true}}
+    blocks.push({t:clean(s),p:i});
+  }
+  const med=blocks.map(b=>units(b.t)).sort((a,b)=>a-b)[blocks.length>>1];
+  const noText=blocks.every(b=>units(b.t)<8);
+  PDF=doc;S.blocks=blocks;S.perPage=med<300;S.layout=null;
+  if(!S.perPage&&!noText){
+    try{
+      const r=await layoutPdf(doc,tcs);
+      const u=r.blocks.reduce((a,b)=>a+units(b.t),0),u0=blocks.reduce((a,b)=>a+units(b.t),0);
+      if(r.blocks.length&&u>=u0*.5){S.blocks=r.blocks;S.layout=r.lay}
+    }catch(e){console.error(e)}
+  }
+  S.file={name:f.name,kind:'pdf',info:`${doc.numPages} 頁・${S.perPage?'簡報:依深度把幾頁合成一段・附原頁面圖':S.layout?'論文:依字數分段・顯示對應的原文區塊,已去掉頁首頁尾、行號和註腳':'論文:依字數分段・附原頁面圖'}${noText?'・沒有文字,全靠看圖':''}`};
+  S.title=(S.layout?.meta?.title||'').slice(0,120)||f.name.replace(/\.pdf$/i,'');
+}
+async function loadPptx(f){
+  busy('載入 PPTX 解析器…');
+  await loadScript(JSZ);
+  const zip=await window.JSZip.loadAsync(f);
+  const names=Object.keys(zip.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>+a.match(/\d+/)[0]-+b.match(/\d+/)[0]);
+  const blocks=[];
+  for(const [k,n] of names.entries()){
+    const x=new DOMParser().parseFromString(await zip.file(n).async('string'),'application/xml');
+    const paras=[...x.getElementsByTagNameNS('*','p')].map(p=>[...p.getElementsByTagNameNS('*','t')].map(t=>t.textContent).join('').trim()).filter(Boolean);
+    if(paras.length)blocks.push({t:paras.join('\n'),p:k+1});
+  }
+  if(!blocks.length)throw new Error('簡報裡找不到文字');
+  PDF=null;S.blocks=blocks;S.perPage=true;S.layout=null;
+  S.file={name:f.name,kind:'pptx',info:`${names.length} 張投影片・依深度把幾張合成一段・只有文字(要看圖請匯出成 PDF)`};
+  S.title=f.name.replace(/\.pptx$/i,'');
+}

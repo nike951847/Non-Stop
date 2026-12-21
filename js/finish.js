@@ -1,0 +1,102 @@
+/* Non-stop · appeal and the done screen */
+/* ---------- appeal a grade ---------- */
+let apCtl=null;
+function apPrompt(i,x,reason,left){
+  const r=S.res[i],k=r.rounds.indexOf(x),all=r.rounds;
+  r.rounds=all.slice(0,k);
+  const base=gPrompt(i,x.q,x.a,left,x.voice);
+  r.rounds=all;
+  return `${base}
+
+---
+上面是原本的批改任務。原本的批改結果是:
+${JSON.stringify({score:x.score,accuracy:x.accuracy,coverage:x.coverage,own_words:x.own_words,feedback:x.feedback,gap:x.gap})}
+
+學習者認為這個批改不對,理由是:
+"""
+${reason}
+"""
+
+請重新獨立判斷一次。先對照原文和頁面圖,確認申訴理由是否成立。不要為了維護原本的批改而辯護,也不要只因為學習者不滿就加分。
+reply 用繁體中文兩三句,直接回應申訴理由:成立就說原本哪裡判錯;不成立就引用原文說明原因。
+改用下面的格式,只回 JSON:{"upheld":true 或 false,"reply":"…","score":0到100的整數,"accuracy":0到10,"coverage":0到10,"own_words":0到10,"feedback":"…","gap":"…","follow_up":"…"}`;
+}
+function apHTML(x){
+  return `<div class="appeal">${x.appeal?`<div class="ap"><p class="small">你的申訴:<span id="apr"></span></p><p id="apy"></p>${x.appeal.upheld?`<p class="small">申訴成立:原本 ${x.appeal.from} 分,改為 ${x.score} 分</p>`:'<p class="small">申訴不成立,分數不變</p>'}</div>`:''}
+   <button id="apb" class="ghost">這題批改不對</button>
+   <form id="apf" hidden><textarea id="apt" rows="3" placeholder="說說哪裡判錯了,例如:我第二句其實有講到成本最小化"></textarea><div class="row" style="margin-top:8px"><button class="ink" id="aps">送出申訴</button><span class="small" id="apm"></span></div></form></div>`;
+}
+function bindAppeal(i,x,left){
+  if(x.appeal){$('#apr').textContent=x.appeal.reason;$('#apy').textContent=x.appeal.reply}
+  $('#apb').onclick=()=>{$('#apf').hidden=false;$('#apb').hidden=true;$('#apt').focus()};
+  $('#apf').onsubmit=async e=>{
+    e.preventDefault();
+    const reason=$('#apt').value.trim();if(!reason||apCtl)return;
+    $('#aps').disabled=true;$('#apm').textContent='Opus 重新判斷中…';
+    apCtl=new AbortController();
+    try{
+      const g=await askJSON(i,apPrompt(i,x,reason,left),{signal:apCtl.signal,cache:false,...OPUS,effort:'medium'});
+      if(!g||typeof g.upheld!=='boolean')throw{code:'invalid_json'};
+      const n=(v,m,old)=>v==null||!Number.isFinite(+v)?old:clamp(Math.round(+v),0,m);
+      const from=x.appeal?.from??x.score;
+      if(g.upheld)Object.assign(x,{score:n(g.score,100,x.score),accuracy:n(g.accuracy,10,x.accuracy),coverage:n(g.coverage,10,x.coverage),own_words:n(g.own_words,10,x.own_words),feedback:String(g.feedback||x.feedback),gap:String(g.gap??''),follow_up:left>0?String(g.follow_up||''):''});
+      x.appeal={reason,reply:String(g.reply||''),upheld:g.upheld,from};
+      save();if(S.phase==='fb'&&S.idx===i)goFb();
+    }catch(err){
+      if(err?.code==='cancelled')return;
+      noteDead(err);$('#apm').textContent=errText(err);$('#aps').disabled=false;
+    }finally{apCtl=null}
+  };
+}
+
+const VERDICT=[['deep','值得精讀'],['later','之後再看'],['no','不相關']];
+function goDone(){
+  chatCtl?.abort();stopExpl();
+  gradeCtl?.abort();T=null;W=null;document.documentElement.style.setProperty('--d','0');
+  S.phase='done';save();pips();
+  const sc=S.res.map(chunkScore).filter(v=>v!=null);
+  const skips=S.res.filter(r=>r?.skip).length;
+  const avg=sc.length?Math.round(sc.reduce((a,b)=>a+b,0)/sc.length):0;
+  const focus=Math.max(0,100-8*S.wipes-4*S.lapses-6*S.away);
+  const gaps=S.res.map((r,k)=>({k,g:r?.rounds?.map(x=>x.gap).filter(Boolean).pop()})).filter(o=>o.g);
+  $('#main').innerHTML=`<div class="wrap">
+   <h1>${sc.length<S.chunks.length-skips?`讀了 ${sc.length} / ${S.chunks.length-skips} 段`:'整份讀完了'}</h1>
+   <div class="big">
+    <div><small>理解分數</small><span class="num" style="${avg<60?'color:var(--red)':''}">${avg}</span></div>
+    <div><small>專注度</small><span class="num">${focus}</span></div>
+    <div><small>被清空</small><span class="num">${S.wipes}</span></div>
+    <div><small>切走視窗</small><span class="num">${S.away}</span></div>
+    ${S.recall?.score!=null?`<div><small>閉卷回想</small><span class="num" style="${S.recall.score<60?'color:var(--red)':''}">${S.recall.score}</span></div>`:''}
+    <div><small>分鐘</small><span class="num">${Math.max(1,Math.round(S.spent/60000))}</span></div>
+   </div>
+   ${S.chunks.some(c=>c.stage)?`<section class="verdict"><h2>篩選卡</h2><p class="small">讀完骨架,這篇值得精讀嗎?寫下理由(不計時)。</p>
+    <div class="seg" role="radiogroup" aria-label="篩選結果" id="vd">${VERDICT.map(([k,n])=>`<button role="radio" data-v="${k}" aria-checked="${S.verdict?.v===k}">${n}</button>`).join('')}</div>
+    <textarea id="vwhy" spellcheck="false" placeholder="理由:例如這篇的方法哪一步能用在我的研究,或為什麼不相關。"></textarea>
+    <div class="row" id="tdw" style="margin-top:12px" ${S.verdict?.v==='deep'?'':'hidden'}><button id="todeep" class="go">開始精讀這篇 →</button><span class="small">會帶入略讀的回答,精讀不重複問同樣的角度</span></div></section>`:''}
+   <div class="grid">
+    <section><h2>每段分數</h2><div class="bars">${S.chunks.map((c,k)=>{const v=chunkScore(S.res[k]);return `<div class="br"><span class="small">${k+1}</span><div class="t">${v==null?'':`<i class="${v<60?'lo':''}" style="width:${v}%"></i>`}<span>${esc(S.res[k]?.skip?'不出題:'+S.res[k].reason:(c.t||'(頁面圖)').slice(0,60))}</span></div><span class="num">${v??(S.res[k]?.skip?'略':'—')}</span></div>`}).join('')}</div></section>
+    <section><h2>最該回頭看的地方</h2>${gaps.length?`<ul class="pts">${gaps.map(o=>`<li><b>第 ${o.k+1} 段</b>:${esc(o.g)}</li>`).join('')}</ul>`:'<p>沒有明顯的缺口。</p>'}
+     <p class="small">專注度 = 100 − 8×被清空 − 4×停筆沒字 − 6×切走視窗</p>
+     <div class="row" style="margin-top:16px"><button id="cp" class="ink">複製筆記</button><button id="again">同一份再讀一次</button><button id="new" class="go">讀新的一份</button></div>
+     <div id="cpo"></div>
+    </section>
+   </div></div>`;
+  mathAll();
+  if($('#vd')){
+    $('#vwhy').value=S.verdict?.why||'';
+    document.querySelectorAll('#vd button').forEach(b=>b.onclick=()=>{S.verdict={...S.verdict,v:b.dataset.v};document.querySelectorAll('#vd button').forEach(x=>x.setAttribute('aria-checked',x===b));$('#tdw').hidden=b.dataset.v!=='deep';save()});
+    $('#todeep').onclick=toDeep;
+    $('#vwhy').oninput=e=>{S.verdict={...S.verdict,why:e.target.value};save()};
+  }
+  $('#cp').onclick=async()=>{
+    const vd=S.verdict?.v||S.verdict?.why?`## 篩選卡\n判斷:${(VERDICT.find(x=>x[0]===S.verdict.v)||[,'(未選)'])[1]}\n理由:${S.verdict.why||'(未填)'}\n\n`:'';
+    const rc=S.recall?.score!=null?`## 閉卷回想(${S.recall.score} 分)\n${S.recall.a||'(空白)'}\n\n> ${S.recall.feedback}${S.recall.missed?.length?'\n> 漏掉:'+S.recall.missed.join(';'):''}${S.recall.wrong?.length?'\n> 記錯:'+S.recall.wrong.join(';'):''}\n\n`:'';
+    const pv=S.prior&&S.depth!=='skim'?`接續略讀${S.prior.why?'・精讀理由:'+S.prior.why:''}\n\n`:'';
+    const bgmd=S.bg?.text?`## 背景卡\n${S.bg.text}\n\n`:'';
+    const md=`# ${S.title||'閱讀筆記'}\n深度:${D().name}・理解 ${avg}・專注 ${focus}${S.recall?.score!=null?'・閉卷回想 '+S.recall.score:''}\n\n`+pv+vd+rc+bgmd+S.res.map((r,k)=>r?.rounds?.length?`## 第 ${k+1} 段${stageTag(S.chunks[k])}(${chunkScore(r)} 分)\n`+r.rounds.map(x=>`**Q:** ${x.q}\n\n${x.a||'(空白)'}\n\n> ${x.feedback}${x.gap?'\n> 缺口:'+x.gap:''}${x.appeal?`\n> 申訴:${x.appeal.reason}\n> 回覆:${x.appeal.reply}`:''}`).join('\n\n')+`\n\n要點:\n${(r.points||[]).map(p=>'- '+p).join('\n')}\n`+(S.expl?.[k]?.text?`\n**Claude 的解釋:**\n\n${stripSvg(S.expl[k].text)}\n`:'')+(S.chat?.[k]||[]).filter(m=>m.a).map(m=>`\n**問 Claude:** ${m.q}\n\n${m.a}\n`).join(''):'').join('\n');
+    try{await navigator.clipboard.writeText(md);toast('已複製成 Markdown')}
+    catch{$('#cpo').innerHTML='<textarea id="copyout" readonly></textarea>';$('#copyout').value=md;$('#copyout').select();toast('請從下方框框手動複製')}
+  };
+  $('#again').onclick=start;
+  $('#new').onclick=()=>{try{localStorage.removeItem(KEY)}catch{};S=blank();PDF=null;renderSetup()};
+}

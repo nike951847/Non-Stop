@@ -1,0 +1,4 @@
+/* Non-stop · design tokens: colors and themes */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121211);--ink:light-dark(#121211,#f1f0ea);--mute:light-dark(#5c5b56,#a6a59e);--panel:light-dark(#f2f1ec,#1e1e1c);--line:light-dark(#d8d7d0,#36352f);--red:#e5321b;--hl:light-dark(#ffe94a,#8a7a00);--d:0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root.paper,:root.paper[data-theme=dark]{color-scheme:light}

@@ -1,0 +1,212 @@
+/* Non-stop · reading, writing, grading and feedback */
+/* ---------- flow ---------- */
+function errBox(where,e,retry){
+  where.innerHTML=`<div class="err"><p id="em"></p><div class="row">${DEAD.includes(e?.code)?'':'<button id="retry" class="go">重試</button>'}<button id="bail" class="ghost">結束並看分數</button></div></div>`;
+  $('#em').textContent=errText(e);
+  const r=$('#retry');if(r)r.onclick=retry;
+  $('#bail').onclick=goDone;
+}
+async function start(){
+  S.chunks=buildChunks();if(!S.chunks.length)return;
+  if(!S.title)S.title=(S.text.trim().split('\n')[0]||'').slice(0,30);
+  S.verdict=null;S.recall=null;S.work=0;S.idx=0;S.res=[];S.wipes=0;S.lapses=0;S.away=0;S.spent=0;S.chat={};S.expl={};qp={};ep={};
+  if(!S.file){S.blocks=null;S.layout=null}
+  if(S.bg?.key!==bgKey()){S.bg=null;bgP=null}
+  ensureExpl(0);ensureQuestion(0).catch(()=>{}).then(()=>ensureBg());
+  goRead(readSec(0));
+}
+async function resume(){
+  qp={};ep={};bgP=null;if(S.bg&&!S.bg.text)S.bg=null;
+  aiReady.then(()=>ensureBg());
+  if(S.file?.kind==='pdf'&&!PDF){
+    $('#main').innerHTML='<div class="wrap narrow"><div class="phase"><span class="waitdot"></span><span class="lab">載入上次的 PDF…</span></div></div>';
+    if(!(await restorePdf()))toast('這個瀏覽器裡找不到上次的 PDF,頁面圖會缺。回首頁可以重新選擇同一份 PDF。');
+  }
+  if(S.phase==='break'||S.phase==='warm')goWarm();
+  else if(S.phase==='rfb'&&S.recall?.score!=null)goRecallFb();
+  else if(S.phase==='rgrade'&&S.recall)goRecallGrade(S.recall.a||'',!!S.recall.voice,S.recall.raw??S.recall.a??'');
+  else if(FIN.includes(S.phase)){S.recall=null;goRecall()}
+  else if(S.res[S.idx]?.rounds?.length)goFb();else goRead(readSec(S.idx));
+}
+const slideMode=c=>!!(PDF&&S.perPage&&c.pages?.length);
+const cropMode=c=>!!(PDF&&S.layout&&c.segs?.length);
+const visual=c=>slideMode(c)||cropMode(c);
+function srcBlock(c){
+  if(visual(c))return '<div class="pages" id="pg"></div><details class="raw"><summary>抽出的文字</summary><p class="text" id="tx"></p></details>';
+  return `<p class="text" id="tx"></p>${PDF&&c.pages?.length?'<div class="pages" id="pg"></div>':''}`;
+}
+function srcHTML(c){return visual(c)?`<div class="src">${srcBlock(c)}${exHTML()}</div>`:`<div class="src">${exHTML()}${srcBlock(c)}</div>`}
+function fillSrc(c){
+  const two=!!(PDF&&c.pages?.length);
+  $('#tx').textContent=c.t||(two?'這頁沒有文字,內容請看頁面圖。':'這頁沒有文字。重新選擇同一份 PDF 才看得到頁面圖。');
+  if(cropMode(c))renderCrops(c);else if(two)renderPages(c.pages);
+}
+function goRead(sec){
+  S.phase='read';save();pips();
+  const c=S.chunks[S.idx],two=!!(PDF&&c.pages?.length);
+  $('#main').innerHTML=`<div class="tbar"><i id="tb"></i></div><div class="wrap">
+   <div class="rbar"><span class="num" id="cd">${sec}</span><span class="lab" id="lb">秒・閱讀・第 ${S.idx+1} / ${S.chunks.length} 段${stageTag(c)}</span>
+    <span class="rbtn"><button id="more" title="快捷鍵 +">+15 秒 <kbd>+</kbd></button><button id="done" class="ink" title="快捷鍵 Enter">讀完了 <kbd>Enter</kbd></button></span></div>
+   <div id="eb"></div>
+   ${visual(c)
+     ?`<div class="reader ${S.explain?'two':''}"><div>${S.idx===0&&S.layout?.meta?'<section class="meta"><p class="small">論文資訊(不出題)</p><div id="mc"></div></section>':''}${srcBlock(c)}</div>${S.explain?`<div>${exHTML()}</div>`:''}</div>`
+     :`<div class="reader ${two?'two':''}"><p class="text" id="tx"></p>${two?'<div class="pages" id="pg"></div>':''}</div>${exHTML()}`}
+   ${askHTML()}
+  </div>`;
+  fillSrc(c);if(S.idx===0)renderMeta();
+  ensureExpl(S.idx);if(S.expl?.[S.idx]&&!ep[S.idx])ensureExpl(S.idx+1);showEx(S.idx);
+  $('#main').scrollTop=0;
+  T={kind:'read',t0:now(),dur:sec*1000,paused:0};
+  $('#done').onclick=endRead;
+  $('#more').onclick=addRead;
+  bindAsk();
+  const idx=S.idx,mine=T;
+  ensureQuestion(idx).then(()=>{
+    if(!S.res[idx]?.skip||T!==mine)return;
+    T.dur=Math.min(T.dur,now()-T.t0+5000);
+    $('#lb').textContent=`不出題:${S.res[idx].reason}。5 秒後跳下一段`;
+    ensureQuestion(idx+1).catch(()=>{});
+    ensureExpl(idx+1);
+  }).catch(()=>{});
+}
+function addRead(){if(T?.kind!=='read')return;T.dur+=15000;const c=$('#cd');if(c&&!T.paused)c.textContent=Math.ceil(Math.max(0,T.dur-(now()-T.t0))/1000);toast('多 15 秒')}
+function nextChunk(){if(S.idx+1>=S.chunks.length){canRecall()?goRecall():goDone()}else if(S.brk&&(S.work||0)>=BREAK_AFTER)goBreak();else{S.idx++;goRead(readSec(S.idx))}}
+async function renderPages(pages){
+  const box=$('#pg');if(!box||!PDF)return;
+  for(const p of pages.slice(0,4)){
+    try{
+      const pg=await PDF.getPage(p);const v1=pg.getViewport({scale:1});
+      const sc=(box.clientWidth||600)/v1.width*(window.devicePixelRatio||1);
+      const vp=pg.getViewport({scale:sc});const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
+      if(!box.isConnected)return;box.append(cv);
+      await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+    }catch(e){console.error(e)}
+  }
+}
+async function endRead(){
+  if(!T||T.kind!=='read')return;
+  chatCtl?.abort();
+  S.spent+=Math.min(now()-T.t0,T.dur);T=null;
+  const b=$('#done');if(b)b.disabled=true;const m=$('#more');if(m)m.disabled=true;
+  const wait=async()=>{
+    if(S.res[S.idx]?.skip){nextChunk();return}
+    if(!S.res[S.idx]?.q){$('#cd').innerHTML='<span class="waitdot"></span>';$('#lb').textContent='出題中…先想想:這段最重要的是哪一句?';$('#eb').innerHTML=''}
+    try{await ensureQuestion(S.idx);S.res[S.idx]?.skip?nextChunk():goWrite()}catch(e){errBox($('#eb'),e,wait)}
+  };
+  wait();
+}
+function goWrite(){
+  const r=S.res[S.idx],k=r.rounds.length,d=D(),c=S.chunks[S.idx];
+  const q=k===0?r.q:r.rounds[k-1].follow_up;
+  const dur=(k===0?d.write:d.fuWrite)*1000,early=k===0?d.early:d.fuEarly;
+  S.phase='write';pips();
+  $('#main').innerHTML=`<div class="tbar"><i id="tb"></i></div><div class="wrap"><div class="wgrid">
+   <p class="q wq"><small>${k===0?`第 ${S.idx+1} 段${stageTag(c)}・用自己的話解釋`:`追問 ${k} / ${d.fu}`}</small><span id="qq"></span></p>
+   ${srcHTML(c)}
+   <section class="ww">
+    <div class="pad" id="pad"><textarea id="ans" spellcheck="false" aria-label="你的回答"></textarea></div>
+    <div class="meters">
+     <span class="num" id="tl"></span><div class="mt time"><i id="tm"></i></div>
+     <span class="num" id="il" style="font-size:18px"></span><div class="mt"><i id="im"></i></div>
+    </div>
+    <div class="row" style="margin-top:16px"><button id="sub" class="ink" disabled>我說完了</button><span class="small">${early} 秒後可以提早交;看原文時捲動或點一下也算在動</span></div>
+    <label class="row chk" style="flex-wrap:nowrap"><input id="vo" type="checkbox" ${S.voice?'checked':''}><span>語音模式・停 ${VGRACE} 秒才清空</span></label>
+   </section>
+  </div></div>`;
+  fillSrc(c);showEx(S.idx);
+  $('#qq').textContent=q;math($('#qq'));
+  wireWrite(q,dur,null,early*1000);
+}
+function wireWrite(q,dur,cb,early=dur/2){
+  const ta=$('#ans');
+  W={t0:now(),dur,last:now()+3000,q,cb,early};
+  const bump=()=>{if(W)W.last=now()};
+  ['input','keydown','compositionstart','compositionupdate','compositionend'].forEach(ev=>ta.addEventListener(ev,bump));
+  ta.addEventListener('paste',e=>{e.preventDefault();toast('不能貼上,請用自己的話打。')});
+  const ph=()=>{ta.placeholder=S.voice?'語音模式:用系統聽寫說出來。Mac 連按兩下 fn,Windows 按 Win+H,手機按鍵盤上的麥克風。語言設成中文(台灣)。':'直接開始打,不要停。可以看原文,但要用自己的話。'};ph();
+  let ccT;const ccSoon=()=>{clearTimeout(ccT);if(S.voice)ccT=setTimeout(()=>ccLive(ta),900)};
+  ta.addEventListener('input',e=>{if(!e.isComposing)ccSoon()});ta.addEventListener('compositionend',ccSoon);
+  $('#vo').onchange=e=>{S.voice=e.target.checked;savePrefs();ph();if(S.voice)loadCC().then(()=>ccLive(ta),()=>{});ta.focus()};
+  if(S.voice)loadCC().catch(()=>{});
+  ta.addEventListener('drop',e=>e.preventDefault());
+  const src=$('.wgrid .src');if(src)['scroll','pointerdown','touchmove','wheel'].forEach(ev=>src.addEventListener(ev,bump,{passive:true}));
+  $('#main').addEventListener('scroll',bump,{passive:true});
+  $('#sub').onclick=submit;
+  T={kind:'write'};
+  ta.focus();
+}
+function submit(){
+  if(!W)return;
+  const a=$('#ans').value.trim();S.spent+=Math.min(now()-W.t0,W.dur);const q=W.q,cb=W.cb;W=null;T=null;
+  document.documentElement.style.setProperty('--d','0');
+  if(cb)return cb(a);
+  goGrade(q,a,S.voice&&!!a);
+}
+async function goGrade(q,a,voice,raw){
+  S.phase='grade';pips();
+  const i=S.idx,r=S.res[i],left=D().fu-r.rounds.length;
+  $('#main').innerHTML=`<div class="wrap"><div class="phase"><span class="waitdot"></span><span class="lab" id="gl">批改中…</span></div>
+   <p class="q" id="gq"></p><div class="ans" id="ga"></div><div class="score" id="gs" hidden></div><p class="fbx" id="gf"></p><div id="eb"></div></div>`;
+  $('#gq').textContent=q;$('#ga').textContent=a||'(空白)';math($('#gq'));math($('#ga'));
+  const t0=now();
+  const iv=setInterval(()=>{const gl=$('#gl');if(gl)gl.textContent=`${$('#gs')?.hidden===false?'寫回饋中':'批改中'}… ${Math.round((now()-t0)/1000)} 秒`},500);
+  gradeCtl=new AbortController();
+  try{
+    if(voice&&raw==null){raw=a;a=await toTW(a);if(!$('#ga'))return;$('#ga').textContent=a;math($('#ga'))}
+    const peek=({text})=>{
+      const sc=text.match(/"score"\s*:\s*(\d+)/),fb=text.match(/"feedback"\s*:\s*"((?:[^"\\]|\\.)*)/);
+      const el=$('#gs');if(!el)return;
+      if(sc){el.textContent=sc[1];el.hidden=false;el.classList.toggle('lo',+sc[1]<60)}
+      if(fb)$('#gf').textContent=fb[1].replace(/\\n/g,'\n').replace(/\\(["\\/])/g,'$1');
+    };
+    const g=await grade(i,q,a,left,gradeCtl.signal,voice,peek);
+    let fa=a;
+    if(voice&&g.fixed){const t=(await toTW(g.fixed.trim()));if(t&&t.length<=a.length*1.6+40&&t.length>=a.length*.5)fa=t}
+    delete g.fixed;
+    r.rounds.push({q,a:fa,...(voice?{voice:true,raw}:{}),...g});save();goFb();
+  }catch(e){
+    if(e?.code==='cancelled')return;
+    noteDead(e);$('#gl').textContent='批改失敗';errBox($('#eb'),e,()=>goGrade(q,a,voice,raw));
+  }finally{clearInterval(iv);gradeCtl=null}
+}
+function goFb(){
+  S.phase='fb';save();pips();
+  const i=S.idx,r=S.res[i],d=D(),x=r.rounds[r.rounds.length-1];
+  const fu=d.fu-(r.rounds.length-1)>0&&x.follow_up?x.follow_up:'';
+  const last=i===S.chunks.length-1;
+  if(!fu){ensureQuestion(i+1).catch(()=>{});ensureExpl(i+1)}
+  const sub=(l,v)=>v==null?'':`<div class="sb"><span>${l}</span><div class="mt"><i style="width:${v*10}%"></i></div><span class="num">${v}</span></div>`;
+  $('#main').innerHTML=`<div class="wrap"><div class="grid">
+   <section>
+    <p class="small">第 ${i+1} / ${S.chunks.length} 段・${r.rounds.length===1?'第一次回答':'追問 '+(r.rounds.length-1)}</p>
+    <div class="score ${x.score<60?'lo':''}">${x.score}</div>
+    <div class="subs">${sub('正確性',x.accuracy)}${sub('完整度',x.coverage)}${sub('自己的話',x.own_words)}</div>
+    <div class="ans" id="ya"></div>
+    ${x.voice&&x.raw&&x.raw!==x.a?'<details class="raw"><summary>語音辨識原文(校正前)</summary><div class="ans" id="yr"></div></details>':''}
+    ${apHTML(x)}
+   </section>
+   <section>
+    <p class="fbx" id="fbt"></p>
+    ${x.gap?'<div class="gap" id="gp"></div>':''}
+    ${fu?`<div class="fu"><span class="small">追問 ${r.rounds.length} / ${d.fu}</span><p class="q" id="fq"></p></div>
+      <div class="row"><button id="nx" class="go">回答追問</button><button id="sk" class="ghost">跳過追問</button></div>`
+     :`<h2 style="margin-top:18px">這段的要點</h2><ul class="pts">${(r.points||[]).map(p=>`<li>${esc(p)}</li>`).join('')}</ul>
+      <p>本段得分 <b class="num" style="font-size:22px">${chunkScore(r)}</b></p>
+      <div class="row"><button id="nx" class="go">${last?'看總結':'下一段 →'}</button><span class="small">Enter</span></div>`}
+    ${exHTML()}
+    ${askHTML()}
+   </section></div></div>`;
+  $('#ya').textContent=x.a||'(空白)';
+  if($('#yr'))$('#yr').textContent=x.raw;
+  $('#fbt').textContent=x.feedback||'';
+  if(x.gap)$('#gp').textContent=x.gap;
+  if(fu)$('#fq').textContent=fu;
+  bindAppeal(i,x,d.fu-(r.rounds.length-1));
+  mathAll();
+  $('#main').scrollTop=0;
+  const leave=f=>()=>{chatCtl?.abort();apCtl?.abort();f()};
+  $('#nx').onclick=leave(fu?goWrite:nextChunk);
+  const sk=$('#sk');if(sk)sk.onclick=()=>{x.follow_up='';save();goFb()};
+  bindAsk();showEx(i);
+  $('#nx').focus();
+}
