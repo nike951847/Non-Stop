@@ -91,7 +91,7 @@ function splitSvg(t){
 const stripSvg=t=>{const p=splitSvg(t||'');return p.svg||p.pending?p.text+'\n\n(附圖解)'+(p.after?'\n'+p.after:''):t};
 const PUR='https://cdn.jsdelivr.net/npm/dompurify@3.5.0/dist/purify.min.js';
 const svgCache=new Map();
-const SVGCSS='<style>:host{display:block;color:var(--ink)}svg{display:block;width:100%;height:auto;max-height:60vh;overflow:visible;font-family:"Noto Sans TC",system-ui,sans-serif}:host(.big) svg{max-height:none;max-width:1100px;min-width:600px;margin:0 auto}text:not([fill]),path:not([fill]),polygon:not([fill]),rect:not([fill]),circle:not([fill]),ellipse:not([fill]){fill:currentColor}</style>';
+const SVGCSS='<style>:host{display:block;color:var(--ink)}svg{display:block;width:100%;height:auto;max-height:60vh;overflow:visible;font-family:var(--font-sans)}:host(.big) svg{max-height:none;max-width:1100px;min-width:600px;margin:0 auto}text:not([fill]),path:not([fill]),polygon:not([fill]),rect:not([fill]),circle:not([fill]),ellipse:not([fill]){fill:currentColor}</style>';
 async function cleanSvg(raw){
   if(svgCache.has(raw))return svgCache.get(raw);
   await loadScript(PUR);

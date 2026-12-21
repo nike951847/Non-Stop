@@ -10,23 +10,17 @@ function goRecall(){
    <h1>闔上原文,<span class="mark">從頭講一遍</span></h1>
    <p class="lede">不看原文,寫下這篇在講什麼:要解決什麼問題、方法怎麼做、結果如何。只寫你記得的,想不起來就跳過,不用照順序。${sec} 秒,停筆一樣會清空。</p>
    <p class="small">先回想再對照,比重讀更記得住。Claude 會比對每段的要點,告訴你記得哪些、漏了哪些。</p>
-   <div class="row" style="margin-top:18px"><button id="rgo" class="go">開始回想(${sec} 秒)</button><button id="rskip" class="ghost">跳過,直接看總結</button></div>
+   ${ui.actions(`<button id="rgo" class="go">開始回想(${sec} 秒)</button><button id="rskip" class="ghost">跳過,直接看總結</button>`)}
   </div>`;
   $('#rgo').onclick=()=>recallWrite(sec);
   $('#rskip').onclick=()=>{S.recall={skipped:true};goDone()};
   $('#rgo').focus();
 }
 function recallWrite(sec){
-  $('#main').innerHTML=`<div class="tbar"><i id="tb"></i></div><div class="wrap narrow">
+  $('#main').innerHTML=`${ui.timer()}<div class="wrap narrow">
    <p class="q wq"><small>閉卷回想・原文已收起</small><span id="qq"></span></p>
    <section class="ww">
-    <div class="pad" id="pad"><textarea id="ans" spellcheck="false" aria-label="閉卷回想"></textarea></div>
-    <div class="meters">
-     <span class="num" id="tl"></span><div class="mt time"><i id="tm"></i></div>
-     <span class="num" id="il" style="font-size:18px"></span><div class="mt"><i id="im"></i></div>
-    </div>
-    <div class="row" style="margin-top:16px"><button id="sub" class="ink" disabled>我說完了</button><span class="small">${Math.round(sec/2)} 秒後可以提早交</span></div>
-    <label class="row chk" style="flex-wrap:nowrap"><input id="vo" type="checkbox" ${S.voice?'checked':''}><span>語音模式・停 ${VGRACE} 秒才清空</span></label>
+    ${ui.answer({label:'閉卷回想',hint:`${Math.round(sec/2)} 秒後可以提早交`})}
    </section></div>`;
   $('#qq').textContent=`這篇在講什麼?問題、方法怎麼做、結果。`;
   wireWrite(RECALL_Q,sec*1000,a=>goRecallGrade(a,S.voice&&!!a));
@@ -72,7 +66,7 @@ async function recallGrade(a,signal,voice){
 async function goRecallGrade(a,voice,raw){
   if(voice&&raw==null){raw=a;a=await toTW(a)}
   S.phase='rgrade';S.recall={a,...(voice?{voice:true,raw}:{})};save();pips();
-  $('#main').innerHTML=`<div class="wrap narrow"><div class="phase"><span class="waitdot"></span><span class="lab" id="gl">比對回想…</span></div>
+  $('#main').innerHTML=`<div class="wrap narrow">${ui.wait('比對回想…','gl')}
    <div class="ans" id="ga"></div><div id="eb"></div></div>`;
   $('#ga').textContent=a||'(空白)';math($('#ga'));
   const t0=now();
@@ -88,18 +82,17 @@ async function goRecallGrade(a,voice,raw){
 }
 function goRecallFb(){
   S.phase='rfb';save();pips();
-  const g=S.recall,li=(t,xs,cls)=>xs?.length?`<h2 style="margin-top:18px">${t}</h2><ul class="pts ${cls||''}">${xs.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';
+  const g=S.recall,li=ui.list;
   $('#main').innerHTML=`<div class="wrap"><div class="grid">
    <section>
     <p class="small">閉卷回想</p>
-    <div class="score ${g.score<60?'lo':''}">${g.score}</div>
-    <div class="ans" id="ya"></div>
-    ${g.voice&&g.raw&&g.raw!==g.a?'<details class="raw"><summary>語音辨識原文</summary><div class="ans" id="yr"></div></details>':''}
+    ${ui.score(g.score)}
+    ${ui.mine(g,'語音辨識原文')}
    </section>
    <section>
     <p class="fbx" id="fbt"></p>
     ${li('記得的',g.covered)}${li('漏掉的',g.missed)}${li('記錯的',g.wrong)}
-    <div class="row" style="margin-top:18px"><button id="nx" class="go">看總結</button><span class="small">Enter</span></div>
+    ${ui.actions('<button id="nx" class="go">看總結</button><span class="small">Enter</span>')}
    </section></div></div>`;
   $('#ya').textContent=g.a||'(空白)';
   if($('#yr'))$('#yr').textContent=g.raw;

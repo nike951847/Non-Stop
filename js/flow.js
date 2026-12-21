@@ -19,7 +19,7 @@ async function resume(){
   qp={};ep={};bgP=null;if(S.bg&&!S.bg.text)S.bg=null;
   aiReady.then(()=>ensureBg());
   if(S.file?.kind==='pdf'&&!PDF){
-    $('#main').innerHTML='<div class="wrap narrow"><div class="phase"><span class="waitdot"></span><span class="lab">載入上次的 PDF…</span></div></div>';
+    $('#main').innerHTML=`<div class="wrap narrow">${ui.wait('載入上次的 PDF…')}</div>`;
     if(!(await restorePdf()))toast('這個瀏覽器裡找不到上次的 PDF,頁面圖會缺。回首頁可以重新選擇同一份 PDF。');
   }
   if(S.phase==='break'||S.phase==='warm')goWarm();
@@ -44,7 +44,7 @@ function fillSrc(c){
 function goRead(sec){
   S.phase='read';save();pips();
   const c=S.chunks[S.idx],two=!!(PDF&&c.pages?.length);
-  $('#main').innerHTML=`<div class="tbar"><i id="tb"></i></div><div class="wrap">
+  $('#main').innerHTML=`${ui.timer()}<div class="wrap">
    <div class="rbar"><span class="num" id="cd">${sec}</span><span class="lab" id="lb">秒・閱讀・第 ${S.idx+1} / ${S.chunks.length} 段${stageTag(c)}</span>
     <span class="rbtn"><button id="more" title="快捷鍵 +">+15 秒 <kbd>+</kbd></button><button id="done" class="ink" title="快捷鍵 Enter">讀完了 <kbd>Enter</kbd></button></span></div>
    <div id="eb"></div>
@@ -100,17 +100,11 @@ function goWrite(){
   const q=k===0?r.q:r.rounds[k-1].follow_up;
   const dur=(k===0?d.write:d.fuWrite)*1000,early=k===0?d.early:d.fuEarly;
   S.phase='write';pips();
-  $('#main').innerHTML=`<div class="tbar"><i id="tb"></i></div><div class="wrap"><div class="wgrid">
+  $('#main').innerHTML=`${ui.timer()}<div class="wrap"><div class="wgrid">
    <p class="q wq"><small>${k===0?`第 ${S.idx+1} 段${stageTag(c)}・用自己的話解釋`:`追問 ${k} / ${d.fu}`}</small><span id="qq"></span></p>
    ${srcHTML(c)}
    <section class="ww">
-    <div class="pad" id="pad"><textarea id="ans" spellcheck="false" aria-label="你的回答"></textarea></div>
-    <div class="meters">
-     <span class="num" id="tl"></span><div class="mt time"><i id="tm"></i></div>
-     <span class="num" id="il" style="font-size:18px"></span><div class="mt"><i id="im"></i></div>
-    </div>
-    <div class="row" style="margin-top:16px"><button id="sub" class="ink" disabled>我說完了</button><span class="small">${early} 秒後可以提早交;看原文時捲動或點一下也算在動</span></div>
-    <label class="row chk" style="flex-wrap:nowrap"><input id="vo" type="checkbox" ${S.voice?'checked':''}><span>語音模式・停 ${VGRACE} 秒才清空</span></label>
+    ${ui.answer({label:'你的回答',hint:`${early} 秒後可以提早交;看原文時捲動或點一下也算在動`})}
    </section>
   </div></div>`;
   fillSrc(c);showEx(S.idx);
@@ -145,7 +139,7 @@ function submit(){
 async function goGrade(q,a,voice,raw){
   S.phase='grade';pips();
   const i=S.idx,r=S.res[i],left=D().fu-r.rounds.length;
-  $('#main').innerHTML=`<div class="wrap"><div class="phase"><span class="waitdot"></span><span class="lab" id="gl">批改中…</span></div>
+  $('#main').innerHTML=`<div class="wrap">${ui.wait('批改中…','gl')}
    <p class="q" id="gq"></p><div class="ans" id="ga"></div><div class="score" id="gs" hidden></div><p class="fbx" id="gf"></p><div id="eb"></div></div>`;
   $('#gq').textContent=q;$('#ga').textContent=a||'(空白)';math($('#gq'));math($('#ga'));
   const t0=now();
@@ -179,10 +173,9 @@ function goFb(){
   $('#main').innerHTML=`<div class="wrap"><div class="grid">
    <section>
     <p class="small">第 ${i+1} / ${S.chunks.length} 段・${r.rounds.length===1?'第一次回答':'追問 '+(r.rounds.length-1)}</p>
-    <div class="score ${x.score<60?'lo':''}">${x.score}</div>
+    ${ui.score(x.score)}
     <div class="subs">${sub('正確性',x.accuracy)}${sub('完整度',x.coverage)}${sub('自己的話',x.own_words)}</div>
-    <div class="ans" id="ya"></div>
-    ${x.voice&&x.raw&&x.raw!==x.a?'<details class="raw"><summary>語音辨識原文(校正前)</summary><div class="ans" id="yr"></div></details>':''}
+    ${ui.mine(x,'語音辨識原文(校正前)')}
     ${apHTML(x)}
    </section>
    <section>
@@ -190,8 +183,8 @@ function goFb(){
     ${x.gap?'<div class="gap" id="gp"></div>':''}
     ${fu?`<div class="fu"><span class="small">追問 ${r.rounds.length} / ${d.fu}</span><p class="q" id="fq"></p></div>
       <div class="row"><button id="nx" class="go">回答追問</button><button id="sk" class="ghost">跳過追問</button></div>`
-     :`<h2 style="margin-top:18px">這段的要點</h2><ul class="pts">${(r.points||[]).map(p=>`<li>${esc(p)}</li>`).join('')}</ul>
-      <p>本段得分 <b class="num" style="font-size:22px">${chunkScore(r)}</b></p>
+     :`${ui.list('這段的要點',r.points)}
+      <p>本段得分 <b class="num mid">${chunkScore(r)}</b></p>
       <div class="row"><button id="nx" class="go">${last?'看總結':'下一段 →'}</button><span class="small">Enter</span></div>`}
     ${exHTML()}
     ${askHTML()}
