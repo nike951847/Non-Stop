@@ -184,11 +184,11 @@ const PDFW='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.mi
 const JSZ='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
 const DEPTH={
-  skim:{name:'略讀',ds:'論文只讀骨架:摘要、引言重點、問題定義、方法骨架、主要結果、結論,圖表也考;簡報照順序大段讀・寫 90 秒(30 秒後可提早交)・低於 50 分(主旨沒抓到)才追問 1 次',units:650,pages:4,write:90,early:30,fu:1,fuWrite:45,fuP:.25,reread:0,thresh:50,
+  skim:{name:'略讀',ds:'論文只讀骨架:摘要、引言重點、問題定義、方法骨架、主要結果、結論,圖表也考;簡報照順序大段讀・寫 90 秒(30 秒後可提早交)・低於 50 分(主旨沒抓到)才追問 1 次',units:650,pages:4,write:90,early:30,fu:1,fuWrite:60,fuEarly:23,fuP:.25,reread:0,thresh:50,
     guide:'只要抓住主旨,以及這段為什麼重要',rubric:'抓到主旨與重要性就可以給 80 分以上,不要求細節或機制'},
-  normal:{name:'正常',ds:'說出核心機制・寫 2 分鐘(45 秒後可提早交)・答不好追問 1 次',units:360,pages:2,write:120,early:45,fu:1,fuWrite:60,reread:0,thresh:80,
+  normal:{name:'正常',ds:'說出核心機制・寫 2 分鐘(45 秒後可提早交)・答不好追問 1 次',units:360,pages:2,write:120,early:45,fu:1,fuWrite:90,fuEarly:30,reread:0,thresh:80,
     guide:'主旨,以及支撐它的關鍵機制或論證',rubric:'主旨正確、說到關鍵機制或論證,且是用自己的話;漏掉關鍵機制最多 70 分'},
-  deep:{name:'精讀',ds:'小段落,機制、前提、限制都要講・寫 2 分半(1 分鐘後可提早交)・最多追問 2 次',units:200,pages:1,write:150,early:60,fu:2,fuWrite:90,reread:0,thresh:90,
+  deep:{name:'精讀',ds:'小段落,機制、前提、限制都要講・寫 2 分半(1 分鐘後可提早交)・最多追問 2 次',units:200,pages:1,write:150,early:60,fu:2,fuWrite:120,fuEarly:45,reread:0,thresh:90,
     guide:'機制與因果、前提假設、限制,以及和前文的關係;細節也重要',rubric:'要說明機制與因果、指出前提或限制、最好能舉例或類比;只是複述原文用語不超過 70 分'}
 };
 const SAMPLE=`多數學生複習時會重讀課本或畫重點,因為讀第二遍時內容看起來很熟悉,讓人覺得自己已經學會了。然而「熟悉」和「能回想起來」是兩件不同的事。認知心理學把主動從記憶中提取資訊的練習稱為檢索練習(retrieval practice),而許多研究指出,檢索本身就是一種強化記憶的學習活動,而不只是檢查有沒有學會的工具。
@@ -512,6 +512,7 @@ ${pr}
 有實質內容時,請出「一題」,要求學習者用自己的話解釋這段的核心內容,就像在教一個聰明但沒讀過這份文件的高中生。
 - 題目要具體,指向這段最重要的概念或論證${S.depth==='deep'?',可以要求說明機制、前提或限制':',不要問細枝末節的數字或人名'}。
 - 一到兩句,繁體中文;專有名詞可以保留原文。
+- 要學習者舉例、代數字或算一步時,把需要的資料直接寫在題目裡(具體數字、一個小矩陣、一條限制式、一組輸入),學習者不用回原文翻找;或者明說「自己編一個小例子」。給資料時題目可以多一句。
 - 學習者只有 ${d.write} 秒打字作答,很多人 ${d.early} 秒左右就交。題目只要求一件事,最多要一個例子;不要一題要兩個例子,也不要出多個小題。
 - 因為是開卷,不要問照抄原文就能回答的問題(例如「定義是什麼」「列出步驟」);要考理解:為什麼這樣做、怎麼運作、拿一個很小的例子走一遍、和別的方法差在哪、改變某個條件會怎樣。
 - 不要重複前面段落已經問過的題目或角度。這段如果延續前文,就問「這段新增了什麼」:新的論點、證據、條件、例外,或它和前文的關係。
@@ -530,7 +531,7 @@ function gPrompt(i,q,a,left,voice){
   const d=D(),c=S.chunks[i],r=S.res[i],prev=earlier(i,true),pr=priorText();
   const hist=r.rounds.map((x,k)=>`問${k+1}:${x.q}\n答${k+1}:${x.a||'(空白)'}\n(得分 ${x.score})`).join('\n\n');
   const fuRule=left>0
-    ?(S.depth==='skim'?`若 score < ${d.thresh}(沒抓到這段的主旨),提出「一個」只問主旨的追問,一句話就能答(例如:用一句話說,這段想解決什麼問題?),不要追問細節或機制,不要直接透露答案;否則 follow_up 為空字串。`:`若 score < ${d.thresh},針對最關鍵的缺口提出「一個」費曼式追問(例如:為什麼會這樣?如果拿掉某條件會怎樣?舉個例子?用一個生活類比說明?),一到兩句,不要直接透露答案,也不要追問學習者已經答過的點;否則 follow_up 為空字串。`)
+    ?(S.depth==='skim'?`若 score < ${d.thresh}(沒抓到這段的主旨),提出「一個」只問主旨的追問,一句話就能答(例如:用一句話說,這段想解決什麼問題?),不要要求舉例或計算,不要追問細節或機制,不要直接透露答案;否則 follow_up 為空字串。`:`若 score < ${d.thresh},針對最關鍵的缺口提出「一個」費曼式追問(例如:為什麼會這樣?如果拿掉某條件會怎樣?舉個例子?用一個生活類比說明?),一到兩句;要求舉例、代數字或算一步時,把需要的數字和資料直接寫進追問(可以多一句),或明說「自己編一個小例子」,不要讓學習者回原文翻找;不要直接透露答案,也不要追問學習者已經答過的點;否則 follow_up 為空字串。`)
     :'follow_up 一律為空字串。';
   return `你是費曼學習法的家教,要批改學習者「用自己的話」寫的解釋。學習者是開卷作答(原文和頁面圖看得到),在限時壓力下打字(一停筆文字就會被清空),所以不要因錯字、口語或句子不完整扣分,只評理解。${voice?'這輪回答是語音輸入,已經自動校正過,但仍可能有聽錯的字:同音字、術語寫法、語助詞和斷句都不扣分,只要讀得出意思就算數。':''}照抄或只改幾個字的原文不算理解:own_words 給低分,score 不超過 60。
 閱讀深度:${d.name}。評分標準:${d.rubric}。
@@ -1106,7 +1107,7 @@ async function endRead(){
 function goWrite(){
   const r=S.res[S.idx],k=r.rounds.length,d=D(),c=S.chunks[S.idx];
   const q=k===0?r.q:r.rounds[k-1].follow_up;
-  const dur=(k===0?d.write:d.fuWrite)*1000,early=k===0?d.early:Math.round(d.fuWrite/2);
+  const dur=(k===0?d.write:d.fuWrite)*1000,early=k===0?d.early:d.fuEarly;
   S.phase='write';pips();
   $('#main').innerHTML=`<div class="tbar"><i id="tb"></i></div><div class="wrap"><div class="wgrid">
    <p class="q wq"><small>${k===0?`第 ${S.idx+1} 段${stageTag(c)}・用自己的話解釋`:`追問 ${k} / ${d.fu}`}</small><span id="qq"></span></p>
