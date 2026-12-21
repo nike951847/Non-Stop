@@ -236,6 +236,8 @@ main{flex:1;overflow:auto;position:relative}
 .br .look-btn{min-height:36px;padding:var(--s-1) var(--s-2);font-size:var(--t-sm)}
 .look{padding:var(--s-3) 0 var(--s-4) calc(1.6em + var(--s-3))}
 .look p.text{font-size:var(--t-base);padding:var(--s-4)}
+.review #rvsave{margin-top:var(--s-3)}
+#rvout{min-height:160px;margin-top:var(--s-3);font-size:var(--t-sm)}
 .verdict{margin:0 0 var(--s-6)}
 .verdict textarea{min-height:90px;margin-top:var(--s-3)}
 #copyout{min-height:160px;margin-top:var(--s-3);font-size:var(--t-sm)}
