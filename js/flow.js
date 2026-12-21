@@ -189,6 +189,7 @@ function goFb(){
    <p class="small">第 ${i+1} / ${S.chunks.length} 段・${r.rounds.length===1?'第一次回答':'追問 '+(r.rounds.length-1)}</p>
    ${ui.scoreRow(x)}
    ${apHTML(x)}
+   ${ui.question(x.q,{label:r.rounds.length>1?`追問 ${r.rounds.length-1} 的題目`:'題目'})}
    ${ui.mine(x,'語音辨識原文(校正前)')}
    <p class="fbx" id="fbt"></p>
    ${x.gap?ui.gap():''}
@@ -200,6 +201,7 @@ function goFb(){
    ${askHTML()}
   </div>`;
   $('#ya').textContent=x.a||'(空白)';
+  $('#fbq').textContent=x.q||'';math($('#fbq'));
   if($('#yr'))$('#yr').textContent=x.raw;
   $('#fbt').textContent=x.feedback||'';
   if(x.gap)$('#gp').textContent=x.gap;
