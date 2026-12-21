@@ -255,15 +255,23 @@ function cropBlob(r){
   })().catch(e=>{console.error(e);return null}));
   return blobCache.get(k);
 }
-const CROP_NOTE=`
+const MATHCH=/[=≤≥≠≈∑∏∫√∞∈∉⊂⊆⊇∪∩∀∃→←⇒⇔±×·∂∇αβγδεζηθικλμνξπρστυφχψωΓΔΘΛΞΠΣΦΨΩ∥⌊⌋⌈⌉]/g;
+const mathy=t=>{const m=(String(t||'').match(MATHCH)||[]).length;return m>=8||m>String(t||'').length*.006};
+// which crops go to Claude: figures always; text crops only when formulas may be garbled in the extracted text
+function cropPlan(c){const figs=chunkFigs(c),txt=mathy(c.t)?chunkRects(c):[];return{figs,txt}}
+const CROP_FIG_NOTE=`
 
-另附本段在原文裡的裁切圖(和本段文字對應),以及本段提到的圖表。圖、表、公式都算本段內容:出題、列要點、評分時都要一起考慮;本段提到的圖表可以拿來出題,也要用它判斷學習者對圖表的解釋對不對。`;
-const imgNote=i=>cropMode(S.chunks[i]||{})?CROP_NOTE:IMG_NOTE;
+另附本段提到的圖表(從原文裁切)。圖表算本段內容:出題、列要點、評分時都要一起考慮,可以拿圖表出題,也要用它判斷學習者對圖表的解釋對不對。`;
+const CROP_TXT_NOTE=`
+
+另附本段文字在原文裡的裁切圖。本段公式多,抽出的文字裡公式可能缺符號或上下標錯位:公式以裁切圖為準。`;
+const imgNote=i=>{const c=S.chunks[i]||{};if(!cropMode(c))return IMG_NOTE;const pl=cropPlan(c);return (pl.figs.length?CROP_FIG_NOTE:'')+(pl.txt.length?CROP_TXT_NOTE:'')};
 async function pageImages(i){
   if(!IMG||!PDF)return null;
   const c=S.chunks[i];
   if(c&&cropMode(c)){
-    const rs=[...chunkRects(c),...chunkFigs(c)].slice(0,Math.max(1,Math.min(6,IMG.maxCount||1)));
+    const pl=cropPlan(c),rs=[...pl.figs,...pl.txt].slice(0,Math.max(1,Math.min(6,IMG.maxCount||1)));
+    if(!rs.length)return null;
     const out=(await Promise.all(rs.map(cropBlob))).filter(Boolean);
     return out.length?out:null;
   }
@@ -284,33 +292,6 @@ function ccLive(ta){
   const v=ta.value,n=CC(v);if(n===v)return;
   const back=v.length-ta.selectionEnd;
   ta.value=n;const p=Math.max(0,n.length-back);ta.setSelectionRange(p,p);
-}
-async function fixVoice(i,q,a,signal){
-  if(!AI)throw{code:'not_granted'};
-  const c=S.chunks[i],r=S.res[i];
-  const p=`你是語音辨識的校對員。學習者用語音口述回答問題。辨識結果可能有聽錯的字、同音字、術語錯誤、英文術語被拆開或寫成中文音譯、缺標點,也可能混入簡體字。
-你的工作是只修正辨識錯誤,還原學習者原本說的話:
-- 對照下面的原文和要點,把聽錯的術語、縮寫、人名、方法名稱改成原文的寫法。例如「T N S」「踢恩欸斯」改成「TNS」。
-- 修正明顯的同音錯字,補上標點。
-- 全部用繁體中文(台灣用語)。英文術語照原文。
-- 不補充內容,不修正觀念錯誤,不改寫句子,不刪掉學習者說的內容。學習者說錯的地方,保持說錯。
-- 可以刪掉語助詞(例如「嗯」「那個」「就是說」)。
-只輸出校正後的文字,不要任何說明。
-
-問題:${q}
-本段要點:${(r?.points||[]).join(';')}
-本段原文:
-"""
-${c.t.slice(0,4000)||NOTEXT}
-"""
-辨識結果:
-"""
-${a}
-"""`;
-  const res=await AI(p,{modelTier:'quick',cache:false,signal});
-  const t=String(res?.text||'').trim().replace(/^```[a-z]*\s*|\s*```$/gi,'').replace(/^"""\s*|\s*"""$/g,'').trim();
-  if(!t||t.length>a.length*1.6+40||t.length<a.length*0.5)return a;
-  return toTW(t);
 }
 
 /* JSON replies are parsed here, not by AI.json: LaTeX inside JSON strings ($\alpha$, $\frac{a}{b}$)
@@ -533,7 +514,7 @@ function gPrompt(i,q,a,left,voice){
   const fuRule=left>0
     ?(S.depth==='skim'?`若 score < ${d.thresh}(沒抓到這段的主旨),提出「一個」只問主旨的追問,一句話就能答(例如:用一句話說,這段想解決什麼問題?),不要要求舉例或計算,不要追問細節或機制,不要直接透露答案;否則 follow_up 為空字串。`:`若 score < ${d.thresh},針對最關鍵的缺口提出「一個」費曼式追問(例如:為什麼會這樣?如果拿掉某條件會怎樣?舉個例子?用一個生活類比說明?),一到兩句;要求舉例、代數字或算一步時,把需要的數字和資料直接寫進追問(可以多一句),或明說「自己編一個小例子」,不要讓學習者回原文翻找;不要直接透露答案,也不要追問學習者已經答過的點;否則 follow_up 為空字串。`)
     :'follow_up 一律為空字串。';
-  return `你是費曼學習法的家教,要批改學習者「用自己的話」寫的解釋。學習者是開卷作答(原文和頁面圖看得到),在限時壓力下打字(一停筆文字就會被清空),所以不要因錯字、口語或句子不完整扣分,只評理解。${voice?'這輪回答是語音輸入,已經自動校正過,但仍可能有聽錯的字:同音字、術語寫法、語助詞和斷句都不扣分,只要讀得出意思就算數。':''}照抄或只改幾個字的原文不算理解:own_words 給低分,score 不超過 60。
+  return `你是費曼學習法的家教,要批改學習者「用自己的話」寫的解釋。學習者是開卷作答(原文和頁面圖看得到),在限時壓力下打字(一停筆文字就會被清空),所以不要因錯字、口語或句子不完整扣分,只評理解。${voice?'這輪回答是語音輸入的辨識結果(已轉成繁體),可能有聽錯的字、同音字、術語被拆開或寫成中文音譯、缺標點。先對照原文和要點還原學習者原本說的話,再依還原後的意思評分;同音字、術語寫法、語助詞和斷句都不扣分。':''}照抄或只改幾個字的原文不算理解:own_words 給低分,score 不超過 60。
 閱讀深度:${d.name}。評分標準:${d.rubric}。
 ${bgBlock()}
 本段原文:
@@ -559,11 +540,12 @@ ${a}
 ${fuRule}
 feedback 用繁體中文兩三句,具體:先說哪裡對,再說缺什麼或哪裡錯。gap 是本輪問題範圍內最關鍵的誤解或遺漏,一句;沒有就空字串。
 feedback、gap、follow_up 裡的數學式一律用 LaTeX:行內用 $...$,獨立一行用 $$...$$。不要用 Unicode 符號拼湊上下標或分數。
-只回 JSON:{"score":0到100的整數,"accuracy":0到10,"coverage":0到10,"own_words":0到10,"feedback":"…","gap":"…","follow_up":"…"}`;
+${voice?`另外在 JSON 最後加 "fixed":還原後的回答。規則:只修辨識錯誤,把聽錯的術語、縮寫、方法名稱改成原文寫法(例如「T N S」「踢恩欸斯」改成「TNS」),修同音錯字、補標點,用繁體中文(台灣用語),英文術語照原文;不補充內容,不修正觀念錯誤,不改寫句子,學習者說錯的地方保持說錯;可以刪掉語助詞。
+`:''}只回 JSON,欄位依這個順序:{"score":0到100的整數,"accuracy":0到10,"coverage":0到10,"own_words":0到10,"feedback":"…","gap":"…","follow_up":"…"${voice?',"fixed":"…"':''}}`;
 }
 async function askQuestion(i){
   if(!AI)throw{code:aiState==='dead'?'not_granted':'upstream_error'};
-  if(i>0)await bgReady();
+  if(i>0){ensureBg();await bgReady()}
   let r=await askJSON(i,qPrompt(i),{modelTier:"quick"});
   const c=S.chunks[i];
   if(r&&r.skip===true&&(c.pages?.length||0)>=2&&units(c.t||'')>=60)
@@ -578,13 +560,13 @@ function ensureQuestion(i){
   return qp[i];
 }
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-async function grade(i,q,a,left,signal,voice){
+async function grade(i,q,a,left,signal,voice,onText){
   if(!a.trim())return{score:0,accuracy:0,coverage:0,own_words:0,feedback:'這一輪沒有留下任何文字。下一次先寫一句最粗略的版本,再慢慢補。',gap:'',follow_up:left>0?'換個方式:先只用一句話說,這段到底在講什麼?':''};
   if(!AI)throw{code:'not_granted'};
-  const r=await askJSON(i,gPrompt(i,q,a,left,voice),{signal,cache:false,...OPUS,effort:'low'});
+  const r=await askJSON(i,gPrompt(i,q,a,left,voice),{signal,cache:false,...OPUS,effort:'low',...(onText?{onText}:{})});
   if(!r||!Number.isFinite(+r.score))throw{code:'invalid_json'};
   const n=(v,m)=>v==null||!Number.isFinite(+v)?null:clamp(Math.round(+v),0,m);
-  return{score:n(r.score,100),accuracy:n(r.accuracy,10),coverage:n(r.coverage,10),own_words:n(r.own_words,10),feedback:String(r.feedback||''),gap:String(r.gap||''),follow_up:left>0&&+r.score<D().thresh?String(r.follow_up||''):''};
+  return{score:n(r.score,100),accuracy:n(r.accuracy,10),coverage:n(r.coverage,10),own_words:n(r.own_words,10),feedback:String(r.feedback||''),gap:String(r.gap||''),follow_up:left>0&&+r.score<D().thresh?String(r.follow_up||''):'',...(voice&&typeof r.fixed==='string'?{fixed:r.fixed}:{})};
 }
 
 /* ---------- header ---------- */
@@ -1020,8 +1002,7 @@ async function start(){
   S.verdict=null;S.recall=null;S.work=0;S.idx=0;S.res=[];S.wipes=0;S.lapses=0;S.away=0;S.spent=0;S.chat={};S.expl={};qp={};ep={};
   if(!S.file){S.blocks=null;S.layout=null}
   if(S.bg?.key!==bgKey()){S.bg=null;bgP=null}
-  ensureBg();
-  ensureExpl(0);ensureQuestion(0).catch(()=>{});
+  ensureExpl(0);ensureQuestion(0).catch(()=>{}).then(()=>ensureBg());
   goRead(readSec(0));
 }
 async function resume(){
@@ -1155,21 +1136,24 @@ async function goGrade(q,a,voice,raw){
   S.phase='grade';pips();
   const i=S.idx,r=S.res[i],left=D().fu-r.rounds.length;
   $('#main').innerHTML=`<div class="wrap"><div class="phase"><span class="waitdot"></span><span class="lab" id="gl">批改中…</span></div>
-   <p class="q" id="gq"></p><div class="ans" id="ga"></div><div id="eb"></div></div>`;
+   <p class="q" id="gq"></p><div class="ans" id="ga"></div><div class="score" id="gs" hidden></div><p class="fbx" id="gf"></p><div id="eb"></div></div>`;
   $('#gq').textContent=q;$('#ga').textContent=a||'(空白)';math($('#gq'));math($('#ga'));
   const t0=now();
-  const iv=setInterval(()=>{const gl=$('#gl');if(gl)gl.textContent=`批改中… ${Math.round((now()-t0)/1000)} 秒`},500);
+  const iv=setInterval(()=>{const gl=$('#gl');if(gl)gl.textContent=`${$('#gs')?.hidden===false?'寫回饋中':'批改中'}… ${Math.round((now()-t0)/1000)} 秒`},500);
   gradeCtl=new AbortController();
   try{
-    if(voice&&raw==null){
-      $('#gl').textContent='校正語音辨識…';raw=a;
-      try{a=await fixVoice(i,q,await toTW(a),gradeCtl.signal)}
-      catch(e){if(e?.code==='cancelled')return;noteDead(e);a=await toTW(raw);toast('語音校正失敗,用原文批改。')}
-      if(!$('#ga'))return;
-      $('#ga').textContent=a;math($('#ga'));
-    }
-    const g=await grade(i,q,a,left,gradeCtl.signal,voice);
-    r.rounds.push({q,a,...(voice?{voice:true,raw}:{}),...g});save();goFb();
+    if(voice&&raw==null){raw=a;a=await toTW(a);if(!$('#ga'))return;$('#ga').textContent=a;math($('#ga'))}
+    const peek=({text})=>{
+      const sc=text.match(/"score"\s*:\s*(\d+)/),fb=text.match(/"feedback"\s*:\s*"((?:[^"\\]|\\.)*)/);
+      const el=$('#gs');if(!el)return;
+      if(sc){el.textContent=sc[1];el.hidden=false;el.classList.toggle('lo',+sc[1]<60)}
+      if(fb)$('#gf').textContent=fb[1].replace(/\\n/g,'\n').replace(/\\(["\\/])/g,'$1');
+    };
+    const g=await grade(i,q,a,left,gradeCtl.signal,voice,peek);
+    let fa=a;
+    if(voice&&g.fixed){const t=(await toTW(g.fixed.trim()));if(t&&t.length<=a.length*1.6+40&&t.length>=a.length*.5)fa=t}
+    delete g.fixed;
+    r.rounds.push({q,a:fa,...(voice?{voice:true,raw}:{}),...g});save();goFb();
   }catch(e){
     if(e?.code==='cancelled')return;
     noteDead(e);$('#gl').textContent='批改失敗';errBox($('#eb'),e,()=>goGrade(q,a,voice,raw));
@@ -1307,7 +1291,8 @@ async function askText(i,input,opts){
   if(!AI)throw{code:'not_granted'};
   const imgs=await pageImages(i);
   if(!imgs)return AI(input,opts);
-  try{return await AI(input,{...opts,images:imgs})}
+  const withNote=typeof input==='string'?input+imgNote(i):input.map((m,k)=>k===0?{...m,content:m.content+imgNote(i)}:m);
+  try{return await AI(withNote,{...opts,images:imgs})}
   catch(e){if(e?.code==='images_unavailable'||e?.code==='image_rejected'){IMG=null;return AI(input,opts)}throw e}
 }
 function explLimits(c){
@@ -1431,7 +1416,7 @@ function ensureExpl(i){
     const rec=(S.expl||(S.expl={}))[i]={text:''};
     showEx(i);
     const ctl=exCtl[i]=new AbortController();
-    if(i>0)await bgReady();
+    if(i>0){ensureBg();await bgReady()}
     if(ctl.signal.aborted){if(S.expl?.[i]===rec)delete S.expl[i];delete ep[i];delete exCtl[i];return}
     try{const r=await askText(i,explPrompt(i),{...OPUS,effort:'high',signal:ctl.signal,onText:({text})=>{rec.text=text;showEx(i)}});rec.text=r.text}
     catch(e){if(e?.code==='cancelled'){if(S.expl?.[i]===rec)delete S.expl[i]}else{noteDead(e);if(e?.text)rec.text=e.text;else rec.err=errText(e)}}
