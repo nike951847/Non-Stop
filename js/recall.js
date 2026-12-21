@@ -64,7 +64,7 @@ async function recallGrade(a,signal,voice){
   return{score:clamp(Math.round(+r.score),0,100),covered:L(r.covered,6),missed:L(r.missed,4),wrong:L(r.wrong,4),feedback:String(r.feedback||'')};
 }
 async function goRecallGrade(a,voice,raw){
-  if(voice&&raw==null){raw=a;a=await toTW(a)}
+  if(voice&&raw==null){raw=a;a=await toTW(a);if(S.phase!=='recall')return}
   S.phase='rgrade';S.recall={a,...(voice?{voice:true,raw}:{})};save();pips();
   $('#main').innerHTML=`<div class="wrap narrow">${ui.wait('比對回想…','gl')}
    <div class="ans" id="ga"></div><div id="eb"></div></div>`;
@@ -74,9 +74,10 @@ async function goRecallGrade(a,voice,raw){
   gradeCtl=new AbortController();
   try{
     const g=await recallGrade(a,gradeCtl.signal,voice);
+    if(S.phase!=='rgrade')return;
     S.recall={...S.recall,...g};save();goRecallFb();
   }catch(e){
-    if(e?.code==='cancelled')return;
+    if(e?.code==='cancelled'||S.phase!=='rgrade')return;
     noteDead(e);if($('#gl'))$('#gl').textContent='比對失敗';errBox($('#eb'),e,()=>goRecallGrade(a,voice,raw??a));
   }finally{clearInterval(iv);gradeCtl=null}
 }

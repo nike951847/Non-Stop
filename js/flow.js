@@ -88,10 +88,12 @@ async function endRead(){
   chatCtl?.abort();
   S.spent+=Math.min(now()-T.t0,T.dur);T=null;
   const b=$('#done');if(b)b.disabled=true;const m=$('#more');if(m)m.disabled=true;
+  const i=S.idx,live=()=>S.phase==='read'&&S.idx===i;  // 提早結束 while waiting must not reopen the writing screen
   const wait=async()=>{
+    if(!live())return;
     if(S.res[S.idx]?.skip){nextChunk();return}
     if(!S.res[S.idx]?.q){$('#cd').innerHTML='<span class="waitdot"></span>';$('#lb').textContent='出題中…先想想:這段最重要的是哪一句?';$('#eb').innerHTML=''}
-    try{await ensureQuestion(S.idx);S.res[S.idx]?.skip?nextChunk():goWrite()}catch(e){errBox($('#eb'),e,wait)}
+    try{await ensureQuestion(i);if(!live())return;S.res[i]?.skip?nextChunk():goWrite()}catch(e){if(live())errBox($('#eb'),e,wait)}
   };
   wait();
 }
@@ -145,8 +147,9 @@ async function goGrade(q,a,voice,raw){
   const t0=now();
   const iv=setInterval(()=>{const gl=$('#gl');if(gl)gl.textContent=`${$('#gs')?.hidden===false?'寫回饋中':'批改中'}… ${Math.round((now()-t0)/1000)} 秒`},500);
   gradeCtl=new AbortController();
+  const live=()=>S.phase==='grade'&&S.idx===i;
   try{
-    if(voice&&raw==null){raw=a;a=await toTW(a);if(!$('#ga'))return;$('#ga').textContent=a;math($('#ga'))}
+    if(voice&&raw==null){raw=a;a=await toTW(a);if(!live())return;$('#ga').textContent=a;math($('#ga'))}
     const peek=({text})=>{
       const sc=text.match(/"score"\s*:\s*(\d+)/),fb=text.match(/"feedback"\s*:\s*"((?:[^"\\]|\\.)*)/);
       const el=$('#gs');if(!el)return;
@@ -154,12 +157,13 @@ async function goGrade(q,a,voice,raw){
       if(fb)$('#gf').textContent=fb[1].replace(/\\n/g,'\n').replace(/\\(["\\/])/g,'$1');
     };
     const g=await grade(i,q,a,left,gradeCtl.signal,voice,peek);
+    if(!live())return;
     let fa=a;
-    if(voice&&g.fixed){const t=(await toTW(g.fixed.trim()));if(t&&t.length<=a.length*1.6+40&&t.length>=a.length*.5)fa=t}
+    if(voice&&g.fixed){const t=(await toTW(g.fixed.trim()));if(!live())return;if(t&&t.length<=a.length*1.6+40&&t.length>=a.length*.5)fa=t}
     delete g.fixed;
     r.rounds.push({q,a:fa,...(voice?{voice:true,raw}:{}),...g});save();goFb();
   }catch(e){
-    if(e?.code==='cancelled')return;
+    if(e?.code==='cancelled'||!live())return;
     noteDead(e);$('#gl').textContent='批改失敗';errBox($('#eb'),e,()=>goGrade(q,a,voice,raw));
   }finally{clearInterval(iv);gradeCtl=null}
 }
