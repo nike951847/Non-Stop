@@ -9,7 +9,7 @@ function errBox(where,e,retry){
 async function start(){
   S.chunks=buildChunks();if(!S.chunks.length)return;
   if(!S.title)S.title=(S.text.trim().split('\n')[0]||'').slice(0,30);
-  S.verdict=null;S.recall=null;S.work=0;S.idx=0;S.res=[];S.wipes=0;S.lapses=0;S.away=0;S.spent=0;S.chat={};S.expl={};qp={};ep={};
+  S.verdict=null;S.recall=null;S.work=0;S.idx=0;S.res=[];S.wipes=0;S.lapses=0;S.away=0;S.spent=0;S.chars=0;S.streak=0;S.best=0;S.cw=false;S.ms='';S.chat={};S.expl={};qp={};ep={};
   if(!S.file){S.blocks=null;S.layout=null}
   if(S.bg?.key!==bgKey()){S.bg=null;bgP=null}
   ensureExpl(0);ensureQuestion(0).catch(()=>{}).then(()=>ensureBg());
@@ -70,7 +70,16 @@ function goRead(sec){
   }).catch(()=>{});
 }
 function addRead(){if(T?.kind!=='read')return;T.dur+=15000;const c=$('#cd');if(c&&!T.paused)c.textContent=Math.ceil(Math.max(0,T.dur-(now()-T.t0))/1000);toast('多 15 秒')}
-function nextChunk(){if(S.idx+1>=S.chunks.length){canRecall()?goRecall():goDone()}else if(S.brk&&(S.work||0)>=BREAK_AFTER)goBreak();else{S.idx++;goRead(readSec(S.idx))}}
+// streak: chunks in a row without a wipe; milestones at 1/4, 1/2, 3/4 of the chunks
+const MILES=[[.75,'剩四分之一了'],[.5,'過半了'],[.25,'四分之一了']];
+function tally(){
+  if(S.res[S.idx]?.rounds?.length){if(!S.cw){S.streak=(S.streak||0)+1;S.best=Math.max(S.best||0,S.streak)}}
+  S.cw=false;
+  const n=S.chunks.length,c=S.idx+1,m=c<n&&MILES.find(([f])=>S.idx<f*n&&c>=f*n);
+  return m?`${m[1]}。你已經寫了 ${nf(S.chars)} 字。`:'';
+}
+function nextChunk(){const ms=tally();if(ms&&!(S.idx+1<S.chunks.length&&S.brk&&(S.work||0)>=BREAK_AFTER))milestone(ms);else S.ms=ms;
+  if(S.idx+1>=S.chunks.length){canRecall()?goRecall():goDone()}else if(S.brk&&(S.work||0)>=BREAK_AFTER)goBreak();else{S.idx++;goRead(readSec(S.idx))}}
 async function renderPages(pages){
   const box=$('#pg');if(!box||!PDF)return;
   for(const p of pages.slice(0,4)){
@@ -102,21 +111,23 @@ function goWrite(){
   const q=k===0?r.q:r.rounds[k-1].follow_up;
   const dur=(k===0?d.write:d.fuWrite)*1000,early=k===0?d.early:d.fuEarly;
   S.phase='write';pips();
-  $('#main').innerHTML=`${ui.timer()}<div class="wrap"><div class="wgrid">
+  $('#main').innerHTML=`<div class="write" id="wr">${ui.timer()}<div class="wrap"><div class="wgrid">
    <p class="q wq"><small>${k===0?`第 ${S.idx+1} 段${stageTag(c)}・用自己的話解釋`:`追問 ${k} / ${d.fu}`}</small><span id="qq"></span></p>
    ${srcHTML(c)}
    <section class="ww">
-    ${ui.answer({label:'你的回答',hint:`${early} 秒後可以提早交;看原文時捲動或點一下也算在動`})}
+    ${ui.writeBox({label:'你的回答',hint:`${early} 秒後可以提早交;看原文時捲動或點一下也算在動`})}
    </section>
-  </div></div>`;
+  </div></div></div>`;
   fillSrc(c);showEx(S.idx);
   $('#qq').textContent=q;math($('#qq'));
-  wireWrite(q,dur,null,early*1000);
+  bindWriteBox($('#wr'),{q,dur,early:early*1000});
 }
-function wireWrite(q,dur,cb,early=dur/2){
+// runs a writeBox: idle heat, wipes, timers. el is the .write screen that heats up.
+function bindWriteBox(el,{q,dur,cb=null,early=dur/2}){
   const ta=$('#ans');
-  W={t0:now(),dur,last:now()+3000,q,cb,early};
+  W={t0:now(),dur,last:now()+3000,q,cb,early,el,typed:false,wiped:false,st:''};
   const bump=()=>{if(W)W.last=now()};
+  ta.addEventListener('input',()=>{if(W){W.typed=W.typed||!!ta.value.trim();W.wiped=false}});
   ['input','keydown','compositionstart','compositionupdate','compositionend'].forEach(ev=>ta.addEventListener(ev,bump));
   ta.addEventListener('paste',e=>{e.preventDefault();toast('不能貼上,請用自己的話打。')});
   const ph=()=>{ta.placeholder=S.voice?'語音模式:用系統聽寫說出來。Mac 連按兩下 fn,Windows 按 Win+H,手機按鍵盤上的麥克風。語言設成中文(台灣)。':'直接開始打,不要停。可以看原文,但要用自己的話。'};ph();
@@ -134,7 +145,7 @@ function wireWrite(q,dur,cb,early=dur/2){
 function submit(){
   if(!W)return;
   const a=$('#ans').value.trim();S.spent+=Math.min(now()-W.t0,W.dur);const q=W.q,cb=W.cb;W=null;T=null;
-  document.documentElement.style.setProperty('--d','0');
+  S.chars=(S.chars||0)+a.replace(/\s/g,'').length;
   if(cb)return cb(a);
   goGrade(q,a,S.voice&&!!a);
 }
@@ -142,7 +153,7 @@ async function goGrade(q,a,voice,raw){
   S.phase='grade';pips();
   const i=S.idx,r=S.res[i],left=D().fu-r.rounds.length;
   $('#main').innerHTML=`<div class="wrap">${ui.wait('批改中…','gl')}
-   <p class="q" id="gq"></p><div class="ans" id="ga"></div><div class="score" id="gs" hidden></div><p class="fbx" id="gf"></p><div id="eb"></div></div>`;
+   <p class="q" id="gq"></p><div class="ans" id="ga"></div><div class="score num" id="gs" hidden></div><p class="fbx" id="gf"></p><div id="eb"></div></div>`;
   $('#gq').textContent=q;$('#ga').textContent=a||'(空白)';math($('#gq'));math($('#ga'));
   const t0=now();
   const iv=setInterval(()=>{const gl=$('#gl');if(gl)gl.textContent=`${$('#gs')?.hidden===false?'寫回饋中':'批改中'}… ${Math.round((now()-t0)/1000)} 秒`},500);
@@ -153,7 +164,7 @@ async function goGrade(q,a,voice,raw){
     const peek=({text})=>{
       const sc=text.match(/"score"\s*:\s*(\d+)/),fb=text.match(/"feedback"\s*:\s*"((?:[^"\\]|\\.)*)/);
       const el=$('#gs');if(!el)return;
-      if(sc){el.textContent=sc[1];el.hidden=false;el.classList.toggle('lo',+sc[1]<60)}
+      if(sc){el.textContent=sc[1];el.hidden=false}
       if(fb)$('#gf').textContent=fb[1].replace(/\\n/g,'\n').replace(/\\(["\\/])/g,'$1');
     };
     const g=await grade(i,q,a,left,gradeCtl.signal,voice,peek);
@@ -173,26 +184,20 @@ function goFb(){
   const fu=d.fu-(r.rounds.length-1)>0&&x.follow_up?x.follow_up:'';
   const last=i===S.chunks.length-1;
   if(!fu){ensureQuestion(i+1).catch(()=>{});ensureExpl(i+1)}
-  const sub=(l,v)=>v==null?'':`<div class="sb"><span>${l}</span><div class="mt"><i style="width:${v*10}%"></i></div><span class="num">${v}</span></div>`;
-  $('#main').innerHTML=`<div class="wrap"><div class="grid">
-   <section>
-    <p class="small">第 ${i+1} / ${S.chunks.length} 段・${r.rounds.length===1?'第一次回答':'追問 '+(r.rounds.length-1)}</p>
-    ${ui.score(x.score)}
-    <div class="subs">${sub('正確性',x.accuracy)}${sub('完整度',x.coverage)}${sub('自己的話',x.own_words)}</div>
-    ${ui.mine(x,'語音辨識原文(校正前)')}
-    ${apHTML(x)}
-   </section>
-   <section>
-    <p class="fbx" id="fbt"></p>
-    ${x.gap?'<div class="gap" id="gp"></div>':''}
-    ${fu?`<div class="fu"><span class="small">追問 ${r.rounds.length} / ${d.fu}</span><p class="q" id="fq"></p></div>
-      <div class="row"><button id="nx" class="go">回答追問</button><button id="sk" class="ghost">跳過追問</button></div>`
-     :`${ui.list('這段的要點',r.points)}
-      <p>本段得分 <b class="num mid">${chunkScore(r)}</b></p>
-      <div class="row"><button id="nx" class="go">${last?'看總結':'下一段 →'}</button><span class="small">Enter</span></div>`}
-    ${exHTML()}
-    ${askHTML()}
-   </section></div></div>`;
+  $('#main').innerHTML=`<div class="wrap col fbp">
+   <p class="small">第 ${i+1} / ${S.chunks.length} 段・${r.rounds.length===1?'第一次回答':'追問 '+(r.rounds.length-1)}</p>
+   ${ui.scoreRow(x)}
+   ${apHTML(x)}
+   ${ui.mine(x,'語音辨識原文(校正前)')}
+   <p class="fbx" id="fbt"></p>
+   ${x.gap?ui.gap():''}
+   ${fu?`<section class="fu"><p class="small">追問 ${r.rounds.length} / ${d.fu}</p><p class="q" id="fq"></p></section>`
+    :`${ui.list('這段的要點',r.points)}<p>本段得分 <b class="num">${chunkScore(r)}</b></p>`}
+   ${ui.actions(fu?`${ui.button('回答追問',{id:'nx',kind:'go'})}${ui.button('跳過追問',{id:'sk',kind:'ghost'})}`
+     :`${ui.button(last?'看總結':'下一段',{id:'nx',kind:'go'})}<span class="small">Enter</span>`,{sticky:true})}
+   ${exHTML(false)}
+   ${askHTML()}
+  </div>`;
   $('#ya').textContent=x.a||'(空白)';
   if($('#yr'))$('#yr').textContent=x.raw;
   $('#fbt').textContent=x.feedback||'';

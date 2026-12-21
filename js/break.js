@@ -7,6 +7,7 @@ function goBreak(){
   const n=S.idx+1,c=S.chunks[n],tip=TIPS[Math.floor(Math.random()*TIPS.length)];
   $('#main').innerHTML=`${ui.timer()}<div class="wrap narrow">
    <div class="phase"><span class="num" id="cd">${BREAK}</span><span class="lab">秒・短休息<br>已經專心 20 分鐘了</span></div>
+   ${S.ms?`<p class="ms-line">${esc(S.ms)}</p>`:''}
    <h1>${tip}</h1>
    <p class="lede">不要開別的視窗。倒數結束後先寫一句話熱身,再讀下一段。</p>
    <div class="fu" id="nxq" hidden><span class="small">下一段要回答的問題(先在腦中想想看,不用寫)</span><p class="q" id="bq"></p></div>
@@ -15,17 +16,17 @@ function goBreak(){
   const showQ=()=>{const r=S.res[n];if(S.phase!=='break'||!r?.q||r.skip)return;$('#bq').textContent=r.q;math($('#bq'));$('#nxq').hidden=false};
   showQ();ensureQuestion(n).then(showQ,()=>{});ensureExpl(n);
   T={kind:'break',t0:now(),dur:BREAK*1000};
-  $('#bskip').onclick=()=>{T=null;S.idx++;goRead(readSec(S.idx))};
+  $('#bskip').onclick=()=>{T=null;S.ms='';S.idx++;goRead(readSec(S.idx))};
 }
 function goWarm(){
-  S.phase='warm';save();pips();
+  S.phase='warm';S.ms='';save();pips();
   const i=S.idx;
-  $('#main').innerHTML=`${ui.timer(true)}<div class="wrap narrow">
+  $('#main').innerHTML=`${ui.timer()}<div class="wrap narrow">
    <p class="small">熱身・不計分</p>
    <h1>用一句話說,第 ${i+1} 段在講什麼?</h1>
    <p class="lede">不用完整,想到什麼寫什麼。開始打字後 ${WARM} 秒自動進下一段,停筆不會清空。</p>
-   <div class="pad"><textarea id="wa" spellcheck="false" aria-label="熱身" placeholder="例如:這段在說…"></textarea></div>
-   ${ui.actions(`<button id="wgo" class="go">讀第 ${i+2} 段 →</button><span class="small" id="wl"></span>`)}
+   <textarea id="wa" spellcheck="false" aria-label="熱身" placeholder="例如:這段在說…"></textarea>
+   ${ui.actions(`<button id="wgo" class="go">讀第 ${i+2} 段</button><span class="small" id="wl"></span>`)}
   </div>`;
   T=null;
   const ta=$('#wa');ta.value=S.res[i]?.warm||'';

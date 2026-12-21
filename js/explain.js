@@ -62,7 +62,7 @@ ${prev?'前面段落:\n'+prev+'\n\n':''}本段原文:
 ${c.t.slice(0,6000)||NOTEXT}
 """`;
 }
-function exHTML(){return (S.explain?'<details class="ex" open><summary>Claude 的解釋</summary><div id="ex" class="ext"></div></details>':'')+bgHTML()}
+function exHTML(open=true){return (S.explain?`<details class="ex"${open?' open':''}>`+'<summary>Claude 的解釋</summary><div id="ex" class="ext"></div></details>':'')+bgHTML()}
 function showEx(i){
   showBg();
   const el=$('#ex');if(!el||S.idx!==i)return;

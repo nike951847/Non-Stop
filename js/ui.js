@@ -1,23 +1,49 @@
-/* Non-stop · shared screen pieces. Each returns an HTML string. The ids stay fixed because the flow code looks them up. */
+/* Non-stop · shared screen pieces. Each returns an HTML string; screens only combine these.
+   Ids stay fixed because the flow code looks them up. Dynamic values go in as CSS variables only. */
+const nf=n=>Number(n||0).toLocaleString('en-US');
 const ui={
-  // red bar at the top that shrinks with the timer
-  timer:(full=false)=>`<div class="tbar"><i id="tb"${full?' style="width:100%"':''}></i></div>`,
-  // pulsing dot with a status line, shown while Claude works
-  wait:(label,id='')=>`<div class="phase"><span class="waitdot"></span><span class="lab"${id?` id="${id}"`:''}>${label}</span></div>`,
-  // writing box: answer, time and idle meters, submit, voice switch
-  answer:({label,hint})=>`<div class="pad" id="pad"><textarea id="ans" spellcheck="false" aria-label="${label}"></textarea></div>
+  button:(label,{id='',kind='',attrs=''}={})=>`<button${id?` id="${id}"`:''}${kind?` class="${kind}"`:''}${attrs?' '+attrs:''}>${label}</button>`,
+
+  // row of buttons under a block; sticky:true pins it to the bottom of the screen
+  actions:(inner,{id='',sticky=false,tight=false,hidden=false}={})=>`<div class="row actions${sticky?' actbar':''}${tight?' tight':''}"${id?` id="${id}"`:''}${hidden?' hidden':''}>${inner}</div>`,
+
+  // thin bar at the top of the screen that shrinks with the timer
+  timer:()=>`<div class="tbar"><i id="tb"></i></div>`,
+
+  // status line while Claude works
+  wait:(label,id='')=>`<div class="phase"><span class="waitdot" aria-hidden="true"></span><span class="lab"${id?` id="${id}"`:''}>${label}</span></div>`,
+
+  // highlighter progress: done chunks are one continuous stroke, the current one is a lighter stroke after it
+  track:(n,done,cur)=>`<div class="track" style="--n:${Math.max(1,n)};--done:${done};--cur:${cur}"><i class="done"></i><i class="cur"></i></div>`,
+  progress:(n,done,cur)=>`<div id="prog" role="progressbar" aria-label="閱讀進度" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${done}">
+    ${ui.track(n,done,cur)}<p class="ptext"><span id="pc"></span><span id="pw"></span><span id="ps"></span></p></div>`,
+
+  // writing box shared by answers, follow-ups and closed-book recall; bindWriteBox() runs it
+  writeBox:({label,hint})=>`<div class="wbox">
+    <textarea id="ans" class="answer" spellcheck="false" aria-label="${label}"></textarea>
+    <p class="wstate" id="ws" aria-live="polite"></p>
     <div class="meters">
-     <span class="num" id="tl"></span><div class="mt time"><i id="tm"></i></div>
-     <span class="num sm" id="il"></span><div class="mt"><i id="im"></i></div>
+     <span class="num" id="tl"></span><div class="bar time-bar"><i id="tm"></i></div>
+     <span class="mlab">停筆</span><div class="bar"><i class="idle-bar"></i></div>
     </div>
-    <div class="row actions"><button id="sub" class="ink" disabled>我說完了</button><span class="small">${hint}</span></div>
-    <label class="row chk nowrap"><input id="vo" type="checkbox" ${S.voice?'checked':''}><span>語音模式・停 ${VGRACE} 秒才清空</span></label>`,
-  // big score number, red below 60
-  score:n=>`<div class="score ${n<60?'lo':''}">${n}</div>`,
+    ${ui.actions(`${ui.button('我說完了',{id:'sub',kind:'go',attrs:'disabled'})}<span class="small">${hint}</span>`)}
+    <label class="row chk nowrap"><input id="vo" type="checkbox" ${S.voice?'checked':''}><span>語音模式・停 ${VGRACE} 秒才清空</span></label>
+   </div>`,
+
+  // score, three sub-scores and the appeal button on one line; always ink
+  scoreRow:(x,{subs=true,appeal=true}={})=>{
+    const sb=(l,v)=>v==null?'':`<div class="sb" style="--p:${v/10}"><span>${l}</span><b class="num">${v}</b><i></i></div>`;
+    return `<div class="srow"><span class="score num" aria-label="${x.score} 分">${x.score}</span>
+     ${subs?`<div class="subs">${sb('正確性',x.accuracy)}${sb('完整度',x.coverage)}${sb('自己的話',x.own_words)}</div>`:''}
+     ${appeal?ui.button('這題批改不對',{id:'apb',kind:'ghost'}):''}</div>`;
+  },
+
   // the learner's own answer, plus the raw dictation when voice changed it
   mine:(x,rawLabel)=>`<div class="ans" id="ya"></div>${x.voice&&x.raw&&x.raw!==x.a?`<details class="raw"><summary>${rawLabel}</summary><div class="ans" id="yr"></div></details>`:''}`,
+
   // titled bullet list; empty string when there is nothing to list
   list:(title,items,cls='')=>items?.length?`<h2 class="sec">${title}</h2><ul class="pts ${cls}">${items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'',
-  // row of buttons under a block
-  actions:(inner,attrs='')=>`<div class="row actions"${attrs}>${inner}</div>`,
+
+  // what is still missing, on a panel with a red heading
+  gap:()=>`<section class="gap"><h3>還缺什麼</h3><p id="gp"></p></section>`,
 };

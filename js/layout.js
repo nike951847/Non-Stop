@@ -224,7 +224,7 @@ async function cropCanvas(r,zoom){
   const pg=await PDF.getPage(r.p),w=r.x1-r.x0,h=r.y1-r.y0,dpr=window.devicePixelRatio||1,sc=zoom*dpr;
   const vp=pg.getViewport({scale:sc,offsetX:-r.x0*sc,offsetY:-r.y0*sc});
   const cv=document.createElement('canvas');cv.width=Math.ceil(w*sc);cv.height=Math.ceil(h*sc);
-  cv.style.width=Math.round(w*zoom)+'px';
+  cv.style.setProperty('--w',Math.round(w*zoom)+'px');cv.classList.add('cc');
   const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
   await pg.render({canvasContext:ctx,viewport:vp}).promise;
   return cv;

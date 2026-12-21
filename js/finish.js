@@ -23,7 +23,6 @@ reply 用繁體中文兩三句,直接回應申訴理由:成立就說原本哪裡
 }
 function apHTML(x){
   return `<div class="appeal">${x.appeal?`<div class="ap"><p class="small">你的申訴:<span id="apr"></span></p><p id="apy"></p>${x.appeal.upheld?`<p class="small">申訴成立:原本 ${x.appeal.from} 分,改為 ${x.score} 分</p>`:'<p class="small">申訴不成立,分數不變</p>'}</div>`:''}
-   <button id="apb" class="ghost">這題批改不對</button>
    <form id="apf" hidden><textarea id="apt" rows="3" placeholder="說說哪裡判錯了,例如:我第二句其實有講到成本最小化"></textarea><div class="row actions tight"><button class="ink" id="aps">送出申訴</button><span class="small" id="apm"></span></div></form></div>`;
 }
 function bindAppeal(i,x,left){
@@ -52,35 +51,34 @@ function bindAppeal(i,x,left){
 const VERDICT=[['deep','值得精讀'],['later','之後再看'],['no','不相關']];
 function goDone(){
   chatCtl?.abort();stopExpl();
-  gradeCtl?.abort();T=null;W=null;document.documentElement.style.setProperty('--d','0');
+  gradeCtl?.abort();T=null;W=null;
   S.phase='done';save();pips();
   const sc=S.res.map(chunkScore).filter(v=>v!=null);
   const skips=S.res.filter(r=>r?.skip).length;
   const avg=sc.length?Math.round(sc.reduce((a,b)=>a+b,0)/sc.length):0;
   const focus=Math.max(0,100-8*S.wipes-4*S.lapses-6*S.away);
   const gaps=S.res.map((r,k)=>({k,g:r?.rounds?.map(x=>x.gap).filter(Boolean).pop()})).filter(o=>o.g);
-  $('#main').innerHTML=`<div class="wrap">
+  const n=S.chunks.length,done=S.res.filter(r=>r?.rounds?.length||r?.skip).length;
+  const st=(l,v)=>`<div><dt>${l}</dt><dd class="num">${v}</dd></div>`;
+  const lookOf=k=>{const r=S.res[k],x=r.rounds[r.rounds.length-1];
+    return `<div class="look" id="lk${k}" hidden><p class="text">${esc(S.chunks[k].t||'(這段只有頁面圖)')}</p><p class="small">你的回答</p><div class="ans">${esc(x.a||'(空白)')}</div><p class="fbx">${esc(x.feedback||'')}</p>${x.gap?`<section class="gap"><h3>還缺什麼</h3><p>${esc(x.gap)}</p></section>`:''}</div>`};
+  $('#main').innerHTML=`<div class="wrap col done">
    <h1>${sc.length<S.chunks.length-skips?`讀了 ${sc.length} / ${S.chunks.length-skips} 段`:'整份讀完了'}</h1>
-   <div class="big">
-    <div><small>理解分數</small><span class="num ${avg<60?'lo':''}">${avg}</span></div>
-    <div><small>專注度</small><span class="num">${focus}</span></div>
-    <div><small>被清空</small><span class="num">${S.wipes}</span></div>
-    <div><small>切走視窗</small><span class="num">${S.away}</span></div>
-    ${S.recall?.score!=null?`<div><small>閉卷回想</small><span class="num ${S.recall.score<60?'lo':''}">${S.recall.score}</span></div>`:''}
-    <div><small>分鐘</small><span class="num">${Math.max(1,Math.round(S.spent/60000))}</span></div>
-   </div>
+   <section class="hero">${ui.track(n,done,0)}
+    <dl class="big">${st('完成',`${done} / ${n} 段`)}${st('寫了',`${nf(S.chars)} 字`)}${st('專注',`${Math.max(1,Math.round(S.spent/60000))} 分鐘`)}${st('最長連續',`${S.best||0} 段`)}</dl>
+   </section>
    ${S.chunks.some(c=>c.stage)?`<section class="verdict"><h2>篩選卡</h2><p class="small">讀完骨架,這篇值得精讀嗎?寫下理由(不計時)。</p>
     <div class="seg" role="radiogroup" aria-label="篩選結果" id="vd">${VERDICT.map(([k,n])=>`<button role="radio" data-v="${k}" aria-checked="${S.verdict?.v===k}">${n}</button>`).join('')}</div>
     <textarea id="vwhy" spellcheck="false" placeholder="理由:例如這篇的方法哪一步能用在我的研究,或為什麼不相關。"></textarea>
-    <div class="row actions" id="tdw" ${S.verdict?.v==='deep'?'':'hidden'}><button id="todeep" class="go">開始精讀這篇 →</button><span class="small">會帶入略讀的回答,精讀不重複問同樣的角度</span></div></section>`:''}
-   <div class="grid">
-    <section><h2>每段分數</h2><div class="bars">${S.chunks.map((c,k)=>{const v=chunkScore(S.res[k]);return `<div class="br"><span class="small">${k+1}</span><div class="t">${v==null?'':`<i class="${v<60?'lo':''}" style="width:${v}%"></i>`}<span>${esc(S.res[k]?.skip?'不出題:'+S.res[k].reason:(c.t||'(頁面圖)').slice(0,60))}</span></div><span class="num">${v??(S.res[k]?.skip?'略':'—')}</span></div>`}).join('')}</div></section>
-    <section><h2>最該回頭看的地方</h2>${gaps.length?`<ul class="pts">${gaps.map(o=>`<li><b>第 ${o.k+1} 段</b>:${esc(o.g)}</li>`).join('')}</ul>`:'<p>沒有明顯的缺口。</p>'}
-     <p class="small">專注度 = 100 − 8×被清空 − 4×停筆沒字 − 6×切走視窗</p>
-     <div class="row actions"><button id="cp" class="ink">複製筆記</button><button id="again">同一份再讀一次</button><button id="new" class="go">讀新的一份</button></div>
-     <div id="cpo"></div>
-    </section>
-   </div></div>`;
+    ${ui.actions(`${ui.button('開始精讀這篇',{id:'todeep',kind:'go'})}<span class="small">會帶入略讀的回答,精讀不重複問同樣的角度</span>`,{id:'tdw',hidden:S.verdict?.v!=='deep'})}</section>`:''}
+   <section><h2>每段分數</h2><div class="bars">${S.chunks.map((c,k)=>{const v=chunkScore(S.res[k]);return `<div class="br"><span class="small num">${k+1}</span><div class="t"${v==null?'':` style="--p:${v/100}"`}><span>${esc(S.res[k]?.skip?'不出題:'+S.res[k].reason:(c.t||'(頁面圖)').slice(0,60))}</span><b class="bt"><i></i></b></div><span class="num">${v??(S.res[k]?.skip?'略':'—')}</span>${v!=null&&v<60?ui.button('回去看',{kind:'ghost look-btn',attrs:`data-k="${k}" aria-expanded="false" aria-controls="lk${k}"`}):'<span></span>'}</div>${v!=null&&v<60?lookOf(k):''}`}).join('')}</div></section>
+   <dl class="stats">${st('理解分數',avg)}${st('專注度',focus)}${S.recall?.score!=null?st('閉卷回想',S.recall.score):''}${st('被清空',S.wipes)}${st('切走視窗',S.away)}</dl>
+   <p class="small">專注度 = 100 − 8×被清空 − 4×停筆沒字 − 6×切走視窗</p>
+   <section><h2>最該回頭看的地方</h2>${gaps.length?`<ul class="pts">${gaps.map(o=>`<li><b>第 ${o.k+1} 段</b>:${esc(o.g)}</li>`).join('')}</ul>`:'<p>沒有明顯的缺口。</p>'}</section>
+   ${ui.actions(`${ui.button('複製筆記',{id:'cp'})}${ui.button('同一份再讀一次',{id:'again'})}${ui.button('讀新的一份',{id:'new',kind:'go'})}`)}
+   <div id="cpo"></div>
+  </div>`;
+  document.querySelectorAll('.look-btn').forEach(b=>b.onclick=()=>{const el=$('#lk'+b.dataset.k),open=el.hidden;el.hidden=!open;b.setAttribute('aria-expanded',open);b.textContent=open?'收起':'回去看'});
   mathAll();
   if($('#vd')){
     $('#vwhy').value=S.verdict?.why||'';

@@ -7,7 +7,7 @@ function goRecall(){
   const sec=RECALL[S.depth]||120;
   $('#main').innerHTML=`<div class="wrap narrow">
    <p class="small">最後一步・閉卷回想</p>
-   <h1>闔上原文,<span class="mark">從頭講一遍</span></h1>
+   <h1>闔上原文,從頭講一遍</h1>
    <p class="lede">不看原文,寫下這篇在講什麼:要解決什麼問題、方法怎麼做、結果如何。只寫你記得的,想不起來就跳過,不用照順序。${sec} 秒,停筆一樣會清空。</p>
    <p class="small">先回想再對照,比重讀更記得住。Claude 會比對每段的要點,告訴你記得哪些、漏了哪些。</p>
    ${ui.actions(`<button id="rgo" class="go">開始回想(${sec} 秒)</button><button id="rskip" class="ghost">跳過,直接看總結</button>`)}
@@ -17,13 +17,13 @@ function goRecall(){
   $('#rgo').focus();
 }
 function recallWrite(sec){
-  $('#main').innerHTML=`${ui.timer()}<div class="wrap narrow">
+  $('#main').innerHTML=`<div class="write" id="wr">${ui.timer()}<div class="wrap col">
    <p class="q wq"><small>閉卷回想・原文已收起</small><span id="qq"></span></p>
    <section class="ww">
-    ${ui.answer({label:'閉卷回想',hint:`${Math.round(sec/2)} 秒後可以提早交`})}
-   </section></div>`;
+    ${ui.writeBox({label:'閉卷回想',hint:`${Math.round(sec/2)} 秒後可以提早交`})}
+   </section></div></div>`;
   $('#qq').textContent=`這篇在講什麼?問題、方法怎麼做、結果。`;
-  wireWrite(RECALL_Q,sec*1000,a=>goRecallGrade(a,S.voice&&!!a));
+  bindWriteBox($('#wr'),{q:RECALL_Q,dur:sec*1000,cb:a=>goRecallGrade(a,S.voice&&!!a)});
 }
 const RECALL_Q='閉卷回想:這篇在講什麼?問題、方法怎麼做、結果。';
 function recallPrompt(a,voice){
@@ -84,17 +84,14 @@ async function goRecallGrade(a,voice,raw){
 function goRecallFb(){
   S.phase='rfb';save();pips();
   const g=S.recall,li=ui.list;
-  $('#main').innerHTML=`<div class="wrap"><div class="grid">
-   <section>
-    <p class="small">閉卷回想</p>
-    ${ui.score(g.score)}
-    ${ui.mine(g,'語音辨識原文')}
-   </section>
-   <section>
-    <p class="fbx" id="fbt"></p>
-    ${li('記得的',g.covered)}${li('漏掉的',g.missed)}${li('記錯的',g.wrong)}
-    ${ui.actions('<button id="nx" class="go">看總結</button><span class="small">Enter</span>')}
-   </section></div></div>`;
+  $('#main').innerHTML=`<div class="wrap col fbp">
+   <p class="small">閉卷回想</p>
+   ${ui.scoreRow(g,{subs:false,appeal:false})}
+   ${ui.mine(g,'語音辨識原文')}
+   <p class="fbx" id="fbt"></p>
+   ${li('記得的',g.covered)}${li('漏掉的',g.missed)}${li('記錯的',g.wrong)}
+   ${ui.actions(`${ui.button('看總結',{id:'nx',kind:'go'})}<span class="small">Enter</span>`,{sticky:true})}
+  </div>`;
   $('#ya').textContent=g.a||'(空白)';
   if($('#yr'))$('#yr').textContent=g.raw;
   $('#fbt').textContent=g.feedback||'';

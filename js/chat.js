@@ -14,10 +14,10 @@ function renderChat(){
 }
 function bindAsk(){
   renderChat();
-  const f=$('#askf'),q=$('#askq'),ph=document.createElement('div');
+  const f=$('#askf'),q=$('#askq'),ph=document.createElement('div');ph.className='askph';
   const upd=()=>{
     const on=!!q.value.trim(),fl=f.classList.contains('float');
-    if(on&&!fl){ph.style.height=f.offsetHeight+'px';f.before(ph);f.classList.add('float')}
+    if(on&&!fl){ph.style.setProperty('--h',f.offsetHeight+'px');f.before(ph);f.classList.add('float')}
     else if(!on&&fl){f.classList.remove('float');ph.remove()}
   };
   q.addEventListener('input',upd);

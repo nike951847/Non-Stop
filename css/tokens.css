@@ -1,67 +1,46 @@
-/* Non-stop · design tokens. Change the look here; app.css only refers to these names. */
+/* Non-stop · design tokens. Each color has one meaning:
+   ink = content, buttons, scores · highlighter = "read it" · orange → red = "stopped writing too long" (writing only).
+   Score level never changes a color. */
+@layer tokens, base, components, screens;
+
+@layer tokens{
 :root{
   color-scheme:light dark;
 
-  /* color: surfaces and text */
-  --bg:light-dark(#ffffff,#121211);       /* page */
-  --panel:light-dark(#f2f1ec,#1e1e1c);    /* cards, reading text, chat answers */
-  --ink:light-dark(#121211,#f1f0ea);      /* text, strong borders, dark buttons */
-  --mute:light-dark(#5c5b56,#a6a59e);     /* secondary text */
-  --line:light-dark(#d8d7d0,#36352f);     /* hairlines, empty meters */
-  --paper:#ffffff;                        /* behind PDF crops, in both themes */
+  /* surfaces and text */
+  --bg:light-dark(#FBFBF9,#14171F);
+  --panel:light-dark(#F1F3F5,#1C212B);
+  --ink:light-dark(#1F2A44,#E4E7ED);
+  --mute:light-dark(#5B6270,#9AA1AE);
+  --line:light-dark(#DADDE3,#2A303C);
+  --on-ink:light-dark(#FBFBF9,#14171F);   /* text on ink buttons */
+  --paper:#ffffff;                        /* behind PDF crops in both themes */
 
-  /* color: accents */
-  --red:#e5321b;                          /* brand, timers, low scores, primary button */
-  --on-red:#ffffff;
-  --orange:#f08a24;                       /* mid scores */
-  --yellow:#ffe94a;                       /* high scores, follow-up card shadow */
-  --hl:light-dark(#ffe94a,#8a7a00);       /* highlighter */
+  /* the three meanings */
+  --hl:light-dark(#FFE45C,#E8C547);       /* highlighter: read it */
+  --brand:#e5321b;                        /* wordmark, end of the heat ramp */
+  --red-text:light-dark(#D7261E,#FF6B5E); /* small red text with enough contrast */
+  --heat-mid:#f08a24;                     /* middle of the heat ramp */
 
-  /* type */
+  /* type: numbers and the wordmark use Schibsted Grotesk */
   --font-sans:"Noto Sans TC",system-ui,sans-serif;
   --font-serif:"Noto Serif TC",Georgia,serif;
   --font-num:"Schibsted Grotesk","Noto Sans TC",sans-serif;
-  --font-mono:ui-monospace,monospace;
-  --t-xs:12px;   /* floating labels */
-  --t-sm:13px;   /* .small, meta lines */
-  --t-md:14px;   /* status, sub-scores */
-  --t-base:16px; /* body */
-  --t-lg:18px;   /* answer box, big buttons */
-  --t-xl:20px;   /* h2, follow-up question */
-  --t-2xl:24px;  /* meter numbers, chunk score */
-  --t-read:19px; /* reading text (serif) */
-  --t-q:clamp(21px,2.8vw,28px);
-  --t-h1:clamp(30px,4.4vw,46px);
-  --t-count:clamp(44px,7vw,72px);
-  --t-big:clamp(48px,8vw,84px);
-  --t-score:clamp(88px,14vw,150px);
-  --lh:1.6;
-  --lh-read:1.85;
+  --t-sm:14px;--t-base:17px;--t-lg:20px;--t-xl:26px;--t-score:56px;
+  --lh:1.65;--lh-read:1.9;
 
-  /* space (4 px grid) */
-  --s-1:4px;--s-2:8px;--s-3:12px;--s-4:16px;--s-5:20px;--s-6:24px;--s-7:28px;--s-8:32px;--s-10:40px;
-  --gutter:max(16px,4vw);                 /* page side padding */
-  --gap-wide:clamp(18px,3vw,40px);        /* between the two columns */
+  /* space */
+  --s-1:4px;--s-2:8px;--s-3:12px;--s-4:16px;--s-5:24px;--s-6:32px;--s-7:48px;
 
-  /* shape */
-  --r-xs:4px;    /* meters, kbd */
-  --r-sm:8px;    /* canvases, tracks */
-  --r-md:10px;   /* buttons, inputs, toast */
-  --r-lg:12px;   /* cards, textareas */
-  --r-xl:16px;   /* reading text, answer pad, follow-up card */
-  --bw:2px;      /* standard border */
-  --bw-thin:1.5px;
-  --shadow-float:0 10px 30px rgba(0,0,0,.2);
-  --shadow-pop:6px 6px 0 var(--yellow);
+  /* shape: 4 px for small parts, 8 px for containers, nothing else */
+  --r-1:4px;--r-2:8px;
 
   /* sizes and layers */
-  --tap:44px;                             /* minimum touch target */
-  --w-page:1100px;--w-narrow:760px;
+  --tap:44px;
+  --w-page:1120px;--w-col:720px;
   --z-bar:2;--z-float:5;--z-toast:9;--z-overlay:20;
-
-  /* written by script: 0 → 1 as the idle countdown runs out */
-  --d:0;
 }
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 :root.paper,:root.paper[data-theme=dark]{color-scheme:light}
+}
