@@ -36,14 +36,14 @@ const slideMode=c=>!!(PDF&&S.perPage&&c.pages?.length);
 const cropMode=c=>!!(PDF&&S.layout&&c.segs?.length&&!(c.pages||[]).some(p=>S.layout.pages[p-1]?.messy));
 const visual=c=>slideMode(c)||cropMode(c);
 function srcBlock(c){
-  if(visual(c))return '<div class="pages" id="pg"></div><details class="raw"><summary>抽出的文字</summary><p class="text" id="tx"></p></details>';
-  return `<p class="text" id="tx"></p>${PDF&&c.pages?.length?'<div class="pages" id="pg"></div>':''}`;
+  if(visual(c))return '<div class="pages" id="pg"></div><details class="raw"><summary>抽出的文字</summary><p class="rtext" id="tx"></p></details>';
+  return `<p class="rtext" id="tx"></p>${PDF&&c.pages?.length?'<div class="pages" id="pg"></div>':''}`;
 }
 function srcHTML(c){return visual(c)?`<div class="src">${srcBlock(c)}${exHTML()}</div>`:`<div class="src">${exHTML()}${srcBlock(c)}</div>`}
 function fillSrc(c){
   const two=!!(PDF&&c.pages?.length);
   if(c.md){
-    const d=document.createElement('div');d.id='tx';d.className='text md';d.innerHTML=mdHTML(c.t);d.querySelectorAll('a').forEach(a=>a.replaceWith(...a.childNodes));   // a click would open a tab and count as leaving; links work on the summary
+    const d=document.createElement('div');d.id='tx';d.className='rtext md';d.innerHTML=mdHTML(c.t);d.querySelectorAll('a').forEach(a=>a.replaceWith(...a.childNodes));   // a click would open a tab and count as leaving; links work on the summary
     $('#tx').replaceWith(d);mdMath(d);return}
   $('#tx').textContent=c.t||(two?'這頁沒有文字,內容請看頁面圖。':'這頁沒有文字。重新選擇同一份 PDF 才看得到頁面圖。');
   if(cropMode(c))renderCrops(c);else if(two)renderPages(c.pages);
@@ -60,7 +60,7 @@ function goRead(sec){
    <div id="eb"></div>
    ${visual(c)
      ?`<div class="reader ${S.explain?'two':''} ${slideMode(c)?'wide':''}"><div>${S.idx===0&&S.layout?.meta?'<section class="meta"><p class="small">論文資訊(不出題)</p><div id="mc"></div></section>':''}${srcBlock(c)}</div>${side?`<div>${exHTML()}${askHTML()}</div>`:''}</div>`
-     :`<div class="reader ${two?'two':''}"><p class="text" id="tx"></p>${two?'<div class="pages" id="pg"></div>':''}</div>${exHTML()}`}
+     :`<div class="reader ${two?'two':''}"><p class="rtext" id="tx"></p>${two?'<div class="pages" id="pg"></div>':''}</div>${exHTML()}`}
    ${side?'':askHTML()}
   </div>`;
   fillSrc(c);if(S.idx===0)renderMeta();

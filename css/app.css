@@ -78,12 +78,12 @@ summary::before{content:'';flex:none;margin-right:var(--s-2);border:5px solid tr
 .q{font:700 var(--t-xl)/1.45 var(--font-sans);margin:0 0 var(--s-4);max-width:40ch}
 .q small{display:block;font-size:var(--t-sm);font-weight:500;color:var(--mute);margin-bottom:var(--s-1)}
 
-/* reading text */
-.text{font:var(--t-lg)/var(--lh-read) var(--font-serif);max-width:66ch;white-space:pre-wrap;background:var(--panel);border-radius:var(--r-2);padding:var(--s-5);margin:0}
-.text.gone{opacity:0}
+/* reading text; not named .text, because KaTeX uses that class inside formulas */
+.rtext{font:var(--t-lg)/var(--lh-read) var(--font-serif);max-width:66ch;white-space:pre-wrap;background:var(--panel);border-radius:var(--r-2);padding:var(--s-5);margin:0}
+.rtext.gone{opacity:0}
 .raw{margin-top:var(--s-3)}
 .raw summary{color:var(--mute)}
-.raw .text{font-size:var(--t-base);padding:var(--s-4)}
+.raw .rtext{font-size:var(--t-base);padding:var(--s-4)}
 
 /* writing box: the heat lives on .write (set by script as --heat and --h) */
 .write{--heat:0;--h:0;min-height:100%;
@@ -234,7 +234,7 @@ main{flex:1;overflow:auto;position:relative}
 .status.bad{color:var(--red-text);font-weight:700}
 
 /* Markdown text: same panel and size as plain text */
-.text.md{white-space:normal;overflow-wrap:anywhere}
+.rtext.md{white-space:normal;overflow-wrap:anywhere}
 .md>:first-child,.md li>:first-child,.md blockquote>:first-child{margin-top:0}
 .md>:last-child,.md blockquote>:last-child{margin-bottom:0}
 .md p,.md ul,.md ol,.md pre,.md blockquote,.mdtable{margin:0 0 var(--s-4)}
@@ -285,7 +285,7 @@ a.btn{display:inline-flex;align-items:center;min-height:var(--tap);border:1px so
 .reader.two.wide{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
 .reader .ask{margin-top:var(--s-5)}
 .reader~.ex,.reader~.ask{max-width:none}
-.col .reader .text{max-width:none}
+.col .reader .rtext{max-width:none}
 .wgrid .ex,.reader .ex{margin-top:0}
 .src .pages{margin-top:var(--s-3)}
 
@@ -294,7 +294,7 @@ a.btn{display:inline-flex;align-items:center;min-height:var(--tap);border:1px so
 .wgrid .wq{grid-area:q}
 .wgrid .ww{grid-area:w}
 .wgrid .src{grid-area:s;position:sticky;top:var(--s-5);max-height:calc(100vh - 150px);overflow:auto}
-.wgrid .text{font-size:var(--t-base);line-height:1.8;padding:var(--s-4)}
+.wgrid .rtext{font-size:var(--t-base);line-height:1.8;padding:var(--s-4)}
 #srct{display:none}
 #wa{min-height:120px}
 
@@ -324,7 +324,7 @@ a.btn{display:inline-flex;align-items:center;min-height:var(--tap);border:1px so
 .br .bt i{display:block;height:100%;width:calc(var(--p) * 100%);background:var(--ink)}
 .br .look-btn{padding:var(--s-1) var(--s-2);font-size:var(--t-sm)}
 .look{padding:var(--s-3) 0 var(--s-4) calc(1.6em + var(--s-3))}
-.look .text{font-size:var(--t-base);padding:var(--s-4)}
+.look .rtext{font-size:var(--t-base);padding:var(--s-4)}
 .review #rvsave{margin-top:var(--s-3)}
 #rvout{min-height:160px;margin-top:var(--s-3);font-size:var(--t-sm)}
 .verdict{margin:0 0 var(--s-6)}

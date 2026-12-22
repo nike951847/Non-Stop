@@ -192,7 +192,7 @@ function mdHTML(src,deep=0){
   }).join('');
 }
 // the text of a chunk, as the reading and review screens show it
-const chunkHTML=(c,none='')=>c.md?`<div class="text md">${mdHTML(c.t)}</div>`:`<p class="text">${esc(c.t||none)}</p>`;
+const chunkHTML=(c,none='')=>c.md?`<div class="rtext md">${mdHTML(c.t)}</div>`:`<p class="rtext">${esc(c.t||none)}</p>`;
 const mdMath=el=>el.querySelectorAll('.tex').forEach(math);
 
 /* ---------- HTML → Markdown ---------- */
