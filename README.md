@@ -4,7 +4,7 @@
 
 - 只有一個檔案:`index.html`,以 Claude artifact 發布。
 - 呼叫 Claude 用平台的 `sample` 能力(`{sample:{images:true}}`),用量算在使用者自己的帳號。
-- 外部元件:pdf.js、JSZip、KaTeX(cdnjs);DOMPurify、OpenCC(jsDelivr)。
+- 外部元件:pdf.js、JSZip(cdnjs);KaTeX、DOMPurify、OpenCC(jsDelivr)。
 
 ## 支援的內容
 - 檔案:PDF、PPTX、Markdown、HTML、TXT。

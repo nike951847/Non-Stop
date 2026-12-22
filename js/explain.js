@@ -157,7 +157,7 @@ function ensureExpl(i){
 }
 
 /* ---------- formulas (KaTeX, loaded only when a formula shows up) ---------- */
-const KX='https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/';
+const KX='https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/';
 let kxP=null;
 function loadKatex(){
   if(!kxP){
