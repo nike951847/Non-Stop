@@ -8,9 +8,25 @@ function clean(s){
     .replace(/[ \t]*\n[ \t]*/g,' ').replace(/[ \t ]{2,}/g,' ').trim();
 }
 const sents=p=>p.split(/(?<=[。!?!?;;])|(?<=[.!?])\s+(?=[A-Z0-9"“(\[])/).map(x=>x.trim()).filter(Boolean);
-function cutRefs(text){
-  const m=text.match(/\n\s*(References|REFERENCES|Bibliography|BIBLIOGRAPHY|參考文獻|参考文献|引用文獻)\s*\n/);
-  return m&&m.index>text.length*0.5?text.slice(0,m.index):text;
+/* reference lists are skipped; appendices after them are kept */
+const REFHEAD=/^\s*((\d+|[IVX]+)\.?\s+)?(References|REFERENCES|Bibliography|BIBLIOGRAPHY|參考文獻|参考文献|引用文獻)\s*$/;
+const APPHEAD=/^\s*((Appendix|APPENDIX|Appendices|APPENDICES|Supplementary|SUPPLEMENTARY|Supplemental|SUPPLEMENTAL|Backup|BACKUP)(?![a-z])|附錄|附录|補充資料|補充材料)[^,;,;]{0,80}$/;
+const APPLETTER=/^\s*A(\.1)?\.?\s+[A-Z][A-Za-z-]{2,}[^,;]{0,70}$/;   // "A Proofs", "A. Proofs": needs more evidence, it can also be an author
+const isApp=s=>APPHEAD.test(s)&&!/[.。]\s*$/.test(s);
+const isAppLetter=s=>APPLETTER.test(s)&&!/[.。]\s*$/.test(s)&&!/\b[A-Z]\.\s/.test(s.replace(/^\s*A(\.1)?\.?\s+/,''))&&!/\b(19|20)\d{2}\b/.test(s);
+// state of every line: body, refs, app (appendix) or end. late(i): far enough to trust the heading alone; letter(i): layout or spacing says it is a heading
+function refStates(L,late,letter){
+  let st='body';
+  return L.map((s,i)=>{
+    if(st!=='refs'&&REFHEAD.test(s)&&(late(i)||L.slice(i+1,i+13).filter(x=>/^\s*(\[\d+\]|\d+\.\s)|\b(19|20)\d{2}\b/.test(x)).length>=2))st='refs';
+    else if(st==='refs'&&(isApp(s)||(isAppLetter(s)&&letter(i))))st='app';
+    else if(st==='app'&&/^\s*((NeurIPS|ICML|ICLR)\s+)?(Paper|Reproducibility)\s+Checklist\s*$/i.test(s))st='end';
+    return st;
+  });
+}
+function cutRefs(text,skim){
+  const L=text.split('\n'),st=refStates(L,i=>i>L.length*.5,i=>!L[i-1]?.trim()&&i+1<L.length);
+  return L.filter((_,i)=>st[i]==='body'||(st[i]==='app'&&!skim)).join('\n');
 }
 function joinPiece(a,b,np){return a?a+(np?'\n\n':(CJK.test(a.slice(-1))&&CJK.test(b[0])?'':' '))+b:b}
 function makeChunks(blocks,target,count=units){
@@ -20,13 +36,13 @@ function makeChunks(blocks,target,count=units){
     const cont=b.cont&&!afterGap;afterGap=false;
     const bi=b.L?S.blocks.indexOf(b):-1;
     if(!b.whole&&count(b.t)>target*1.3){let pos=0;(b.md?mdSents:sents)(b.t).forEach((x,i)=>{const at=b.t.indexOf(x,pos),st=at<0?pos:at;pos=st+x.length;pieces.push({t:x,p:b.p,np:i===0&&!cont,seg:bi>=0?[bi,st,pos]:null})})}
-    else pieces.push({t:b.t,p:b.p,np:!cont,h:!!b.h,seg:bi>=0?[bi,0,b.t.length]:null});
+    else pieces.push({t:b.t,p:b.p,np:!cont,h:!!b.h,brk:!!b.brk,seg:bi>=0?[bi,0,b.t.length]:null});
   }
   const addSeg=(c,g)=>{if(!g)return;const l=c.segs[c.segs.length-1];if(l&&l[0]===g[0]&&g[1]<=l[2]+2)l[2]=Math.max(l[2],g[2]);else c.segs.push([...g])};
   const out=[];let cur=null;
   for(const pc of pieces){
     const u=count(pc.t);
-    if(cur&&(cur.u+u>target*1.25||pc.h)&&cur.u>=target*.45){out.push(cur);cur=null}
+    if(cur&&(pc.brk||((cur.u+u>target*1.25||pc.h)&&cur.u>=target*.45))){out.push(cur);cur=null}
     if(!cur)cur={t:'',u:0,pages:[],segs:[]};
     cur.t=joinPiece(cur.t,pc.t,pc.np);cur.u+=u;addSeg(cur,pc.seg);
     if(pc.p&&!cur.pages.includes(pc.p))cur.pages.push(pc.p);
@@ -37,11 +53,12 @@ function makeChunks(blocks,target,count=units){
 function buildChunks(){
   const target=D().units;
   if(S.blocks){
+    const BL=S.depth==='skim'?S.blocks.filter(b=>!b.app):S.blocks;   // skimming leaves appendices out
     const isPdf=S.file?.kind==='pdf';
     if(S.perPage){
       const maxP=D().pages,out=[];let cur=null;
       const flush=()=>{if(cur){out.push({t:cur.t,pages:cur.pages});cur=null}};
-      for(const b of S.blocks){
+      for(const b of BL){
         const u=units(b.t);
         if(u<8&&!isPdf)continue;
         if(u>target*2){flush();out.push(...makeChunks([b],target));continue}
@@ -54,11 +71,11 @@ function buildChunks(){
       flush();return out;
     }
     if(S.layout&&S.depth==='skim'){const sk=skimChunks(target);if(sk)return sk}
-    if(S.layout)return attachFigs(makeChunks(S.blocks.filter(b=>units(b.t)>=2),target));
-    return makeChunks(S.blocks.filter(b=>units(b.t)>=8),target);
+    if(S.layout)return attachFigs(makeChunks(BL.filter(b=>units(b.t)>=2),target));
+    return makeChunks(BL.filter(b=>units(b.t)>=8),target);
   }
   if(S.md||isMd(S.text))return mdChunks(S.text,target);
-  const blocks=cutRefs(S.text||'').split(/\n\s*\n/).map(t=>({t:clean(t),p:null})).filter(b=>b.t);
+  const blocks=cutRefs(S.text||'',S.depth==='skim').split(/\n\s*\n/).map(t=>({t:clean(t),p:null})).filter(b=>b.t);
   return makeChunks(blocks,target);
 }
 
@@ -131,7 +148,7 @@ function skimStages(B,pick,target,count=units,parts=b=>[b]){
   return out.length<3?null:out;
 }
 function skimChunks(target){
-  const B=S.blocks;if(!S.layout||!B?.length)return null;
+  const B=S.blocks?.filter(b=>!b.app);if(!S.layout||!B?.length)return null;
   const pick=skimPick(B,target),out=pick&&skimStages(B,pick,target);if(!out)return null;
   attachFigs(out);
   // the method outline should show its flow figure / algorithm, the results their main table

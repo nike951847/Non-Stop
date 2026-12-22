@@ -165,13 +165,20 @@ async function restorePdf(){
 }
 async function loadPdf(f){
   const doc=await openPdf(f);
-  const blocks=[],tcs=[];let stop=false;
-  for(let i=1;i<=doc.numPages&&!stop;i++){
+  const blocks=[],tcs=[],lines=[];
+  for(let i=1;i<=doc.numPages;i++){
     busy(`解析第 ${i} / ${doc.numPages} 頁…`);
     const tc=await (await doc.getPage(i)).getTextContent();tcs.push(tc);
     let s='';for(const it of tc.items){s+=it.str;if(it.hasEOL)s+='\n'}
-    if(i>doc.numPages*.5){const m=s.match(/(^|\n)\s*(References|REFERENCES|Bibliography|BIBLIOGRAPHY|參考文獻|参考文献)\s*(\n|$)/);if(m){s=s.slice(0,m.index);stop=true}}
-    blocks.push({t:clean(s),p:i});
+    s.split('\n').forEach(t=>lines.push({t,p:i}));
+  }
+  // drop the reference list; pages that hold nothing else go too
+  const state=refStates(lines.map(x=>x.t),i=>lines[i].p>doc.numPages*.5,()=>false),cutSt=x=>x==='refs'||x==='end';
+  for(let i=1,a=0;i<=doc.numPages;i++){
+    let b=a;while(b<lines.length&&lines[b].p===i)b++;
+    const st=state.slice(a,b),L=lines.slice(a,b),full=st.map((x,k)=>L[k].t.trim()?x:'').filter(Boolean);
+    if(!(full.length?full.every(cutSt):cutSt(st[0])))blocks.push({t:clean(L.filter((_,k)=>!cutSt(st[k])).map(x=>x.t).join('\n')),p:i,...(st.includes('app')&&!st.includes('body')?{app:1}:{})});
+    a=b;
   }
   const med=blocks.map(b=>units(b.t)).sort((a,b)=>a-b)[blocks.length>>1];
   const noText=blocks.every(b=>units(b.t)<8);

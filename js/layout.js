@@ -4,7 +4,6 @@
    and footnotes; pull the title/author block into an info card; find figure/table regions
    from their captions; keep each paragraph's line boxes so a chunk can be cropped back out. */
 const CAPRE=/^(Fig\.?|Figure|FIGURE|FIG\.?|Table|TABLE|Algorithm|ALGORITHM)\s*(\d+|[IVXLC]+)(?=\s*[.:—–-]|\s*$)/;
-const REFHEAD=/^\s*(References|REFERENCES|Bibliography|BIBLIOGRAPHY|參考文獻|参考文献)\s*$/;
 const figKey=(w,n)=>(/^f/i.test(w)?'F':/^t/i.test(w)?'T':'A')+String(n).toUpperCase();
 async function layoutPdf(doc,tcs){
   const U=window.pdfjsLib.Util,N=doc.numPages,pages=[];
@@ -163,11 +162,11 @@ async function layoutPdf(doc,tcs){
       }
     }
   }
-  // reading order, cut at References, paragraphs with line boxes
-  const blocks=[];let stop=false,prev=null,blk=null;
+  // reading order without the reference list, paragraphs with line boxes
+  const blocks=[],flow=[];let prev=null,blk=null;
   const colW=(p,c)=>{const r=p.cols[c]||p.cols.F;return r[1]-r[0]};
   const heading=s=>(s.length<90&&/^(\d+(\.\d+)*\.?|[IVX]+\.|[A-Z]\.)\s+\S/.test(s)&&!/[,;]$/.test(s))||(s.length<30&&/^(abstract|index terms|keywords)\b/i.test(s));
-  for(let pi=0;pi<N&&!stop;pi++){
+  for(let pi=0;pi<N;pi++){
     const p=pages[pi];
     let ord=p.lines.filter(l=>!l.rm).sort((a,b)=>a.top-b.top||a.x0-b.x0);
     if(p.two){
@@ -176,17 +175,27 @@ async function layoutPdf(doc,tcs){
       for(const l of ord){if(l.col==='F'){flush();out.push(l)}else band[l.col].push(l)}
       flush();ord=out;
     }
-    for(const l of ord){
-      if(pi+1>N*.5&&REFHEAD.test(l.s)){stop=true;break}
+    for(const l of ord)flow.push({pi,l});
+  }
+  // a lettered appendix heading is larger than the reference entries, or stands clear of the line above it
+  const letter=i=>{
+    const {pi,l}=flow[i],a=flow[i-1],near=flow.slice(Math.max(0,i-12),i).map(x=>x.l.fs).sort((x,y)=>x-y),fs=near[near.length>>1]||l.fs;
+    return l.fs>fs*1.08||(!!a&&a.pi===pi&&a.l.col===l.col&&l.top-a.l.bot>l.fs*1.2);
+  };
+  const states=refStates(flow.map(x=>x.l.s),i=>flow[i].pi+1>N*.5,letter);
+  let was='body';
+  for(const [i,{pi,l}] of flow.entries()){
+      const p=pages[pi],st0=states[i],app=st0==='app',first=app&&was!=='app';was=st0;
+      if(st0==='refs'||st0==='end'){prev=null;continue}
       const sameFlow=prev&&prev.pi===pi&&prev.l.col===l.col;
       const gap=sameFlow?l.top-prev.l.bot:0;
       const cs=(p.cols[l.col]||p.cols.F)[0];
       const ended=prev&&/[.:!?。!?]$/.test(prev.l.s);
-      const hd=heading(l.s)&&(!prev||!sameFlow||ended||prev.h||gap>prev.l.fs*.3);
+      const hd=first||(app&&/^[A-Z](\.\d+)*\.?\s+[A-Z]/.test(l.s)&&l.s.length<90&&l.fs>bodyFs*1.05)||heading(l.s)&&(!prev||!sameFlow||ended||prev.h||gap>prev.l.fs*.3);
       const brk=!prev||!sameFlow||gap>prev.l.fs*.65||hd||prev.h
         ||(ended&&l.x0-cs>l.fs*.8)||(ended&&(prev.l.x1-prev.l.x0)<.6*colW(p,l.col));
       if(brk){
-        blk={t:'',p:pi+1,col:l.col,cont:!!prev&&!sameFlow&&!ended&&!prev.h&&!hd,L:[]};if(hd)blk.h=1;blocks.push(blk);
+        blk={t:'',p:pi+1,col:l.col,cont:!!prev&&!sameFlow&&!ended&&!prev.h&&!hd,L:[]};if(hd)blk.h=1;if(app)blk.app=1;if(first)blk.brk=1;blocks.push(blk);
       }
       let st;
       if(!blk.t){st=0;blk.t=l.s}
@@ -194,7 +203,6 @@ async function layoutPdf(doc,tcs){
       else{const sp=CJK.test(blk.t.slice(-1))&&CJK.test(l.s[0])?'':' ';st=blk.t.length+sp.length;blk.t+=sp+l.s}
       blk.L.push([+l.top.toFixed(1),+l.bot.toFixed(1),st,blk.t.length]);
       prev={pi,l,h:hd};
-    }
   }
   const lay={pages:pages.map(p=>({W:p.W,H:p.H,cols:p.cols,...(p.messy?{messy:true}:{})})),figs,meta};
   return{blocks,lay};
