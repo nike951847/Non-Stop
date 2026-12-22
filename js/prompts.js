@@ -78,10 +78,10 @@ ${voice?`另外在 JSON 最後加 "fixed":還原後的回答。規則:只修辨�
 async function askQuestion(i){
   if(!AI)throw{code:aiState==='dead'?'not_granted':'upstream_error'};
   if(i>0){ensureBg();await bgReady()}
-  let r=await askJSON(i,qPrompt(i),{modelTier:"quick"});
+  let r=await askJSON(i,qPrompt(i),ASKER);
   const c=S.chunks[i];
   if(r&&r.skip===true&&(c.pages?.length||0)>=2&&units(c.t||'')>=60)
-    r=await askJSON(i,qPrompt(i)+`\n\n注意:這段有 ${c.pages.length} 頁,而且有不少文字,不能 skip。忽略封面或目錄頁,針對其他有內容的頁出題。`,{modelTier:"quick"});
+    r=await askJSON(i,qPrompt(i)+`\n\n注意:這段有 ${c.pages.length} 頁,而且有不少文字,不能 skip。忽略封面或目錄頁,針對其他有內容的頁出題。`,ASKER);
   if(r&&r.skip===true)return{skip:true,reason:String(r.reason||'沒有要考的內容')};
   if(!r||typeof r.question!=='string'||!r.question.trim())throw{code:'invalid_json'};
   return{q:r.question.trim(),points:Array.isArray(r.points)?r.points.map(String).slice(0,6):[]};

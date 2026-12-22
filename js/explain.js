@@ -10,6 +10,7 @@ const STE=`寫作規範(參考 ASD-STE100 簡化技術英文的規則,套用在�
 7. 不用 Markdown 標題、粗體或表格;只可以用編號和「-」列點。
 8. 數學式一律用 LaTeX:行內用 $...$,獨立一行用 $$...$$。不要用 Unicode 符號拼湊上下標或分數。`;
 const OPUS={model:'claude-opus-5-6',modelTier:'complex'};
+const ASKER={model:'claude-sonnet-5-6',modelTier:'default',effort:'low'};   // writes the questions; low effort because the reader may be waiting
 let ep={},exCtl={};
 const stopExpl=()=>{Object.values(exCtl).forEach(c=>c.abort())};
 async function askText(i,input,opts){
