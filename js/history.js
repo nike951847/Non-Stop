@@ -1,15 +1,15 @@
 /* Non-stop · what has been read, and everything written about it. Kept in this browser (IndexedDB).
-   log: one short record per reading, for the list. ans: one row per chunk with the learner's answers and the feedback.
+   log: one short record per reading, for the list. ans: one row per chunk with the learner's answers, the feedback and the source text. rev: later reviews (review.js).
    Rows are written one chunk at a time as soon as an answer is handed in, so a new reading, a full localStorage or a second tab cannot take old answers away */
 const LOG_OLD='feynman-read-log', NOTES_OK='feynman-notes-v';
 let LG=[];   // the records, newest first
-function ndb(){return new Promise((ok,no)=>{const r=indexedDB.open('feynman-notes',1);r.onupgradeneeded=()=>{r.result.createObjectStore('log',{keyPath:'id'});r.result.createObjectStore('ans',{keyPath:['sid','k']})};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+function ndb(){return new Promise((ok,no)=>{const r=indexedDB.open('feynman-notes',2);r.onupgradeneeded=e=>{const d=r.result;if(e.oldVersion<1){d.createObjectStore('log',{keyPath:'id'});d.createObjectStore('ans',{keyPath:['sid','k']})}d.createObjectStore('rev',{keyPath:['sid','k']})};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 // one transaction after another, so a read always sees the writes before it
 let noteQ=Promise.resolve();
 function ntx(mode,fn){
   const run=async()=>{
     const db=await ndb();
-    try{return await new Promise((ok,no)=>{const t=db.transaction(['log','ans'],mode),q=fn(t.objectStore('log'),t.objectStore('ans'));t.oncomplete=()=>ok(q?.result);t.onerror=t.onabort=()=>no(t.error||new Error('storage'))})}
+    try{return await new Promise((ok,no)=>{const t=db.transaction(['log','ans','rev'],mode),q=fn(t.objectStore('log'),t.objectStore('ans'),t.objectStore('rev'));t.oncomplete=()=>ok(q?.result);t.onerror=t.onabort=()=>no(t.error||new Error('storage'))})}
     finally{db.close()}
   };
   const p=noteQ.then(run,run);noteQ=p.catch(()=>{});return p;
@@ -20,7 +20,7 @@ const noted=new Map();   // what this tab last wrote per row, so only changes ar
 function keepNotes(o){
   if(!o?.sid||!answered(o))return;
   const p=pendingOf(o),rows=[],add=r=>{const id=r.sid+'/'+r.k,s=JSON.stringify(r);if(noted.get(id)!==s){noted.set(id,s);rows.push(r)}};
-  o.res.forEach((r,k)=>{const pd=p?.k===k?p:null;if(r?.rounds?.length||pd)add({sid:o.sid,k,q:r?.q||pd.q,points:r?.points||[],rounds:r?.rounds||[],...(pd?{pending:pd}:{})})});
+  o.res.forEach((r,k)=>{const pd=p?.k===k?p:null;if(r?.rounds?.length||pd)add({sid:o.sid,k,q:r?.q||pd.q,points:r?.points||[],rounds:r?.rounds||[],src:forAI(o.chunks[k]||{t:''}).trim().slice(0,4000),...(pd?{pending:pd}:{})})});
   if(o.recall?.a)add({sid:o.sid,k:-1,recall:o.recall});
   const rec=logRec(o),old=LG.find(r=>r.id===rec.id),{at:_,...was}=old||{},newRec=JSON.stringify(was)!==JSON.stringify(rec);
   if(!rows.length&&!newRec)return;
@@ -35,11 +35,18 @@ function keepNotes(o){
 }
 const notesOf=sid=>ntx('readonly',(l,a)=>a.getAll(rowsOf(sid)));
 async function logLoad(){
-  try{const a=(await ntx('readonly',l=>l.getAll())).sort((x,y)=>y.at-x.at),same=JSON.stringify(a)===JSON.stringify(LG);LG=a;if(!same)showLog()}catch(e){console.warn(e)}
+  try{
+    const o={},into=(k,q)=>{q.onsuccess=()=>{o[k]=q.result}};
+    await ntx('readonly',(l,a,r)=>{into('log',l.getAll());into('keys',a.getAllKeys());into('rev',r.getAll())});
+    const a=o.log.sort((x,y)=>y.at-x.at),same=JSON.stringify(a)===JSON.stringify(LG);
+    LG=a;AK=new Set(o.keys.map(k=>k.join('/')));RV=new Map(o.rev.map(v=>[rvId(v),v]));
+    if(!same)showLog();showReview();
+  }catch(e){console.warn(e)}
 }
 async function logDel(id){
   LG=LG.filter(r=>r.id!==id);for(const k of noted.keys())if(k.startsWith(id+'/'))noted.delete(k);
-  try{await ntx('readwrite',(l,a)=>{l.delete(id);a.delete(rowsOf(id))})}catch(e){console.error(e);toast('沒有刪除成功')}
+  for(const k of RV.keys())if(k.startsWith(id+'/'))RV.delete(k);
+  try{await ntx('readwrite',(l,a,r)=>{l.delete(id);a.delete(rowsOf(id));r.delete(rowsOf(id))})}catch(e){console.error(e);toast('沒有刪除成功')}
 }
 // once per browser: records used to sit in localStorage, and answers only in the last two readings
 async function logMove(){
@@ -90,20 +97,20 @@ function logMd(r,rows=[]){
   const head=`# ${r.title}\n${logLine(r)}\n\n`;
   if(!rows.length)return head+r.items.map(x=>`- 第 ${x.k+1} 段(${x.v} 分)${x.q}${x.g?`\n  - 缺口:${x.g}`:''}`).join('\n')+'\n';
   return head+byChunk(rows).map(x=>x.k<0?`## 閉卷回想${x.recall.score!=null?`(${x.recall.score} 分)`:''}\n${x.recall.a}\n${x.recall.feedback?`\n> ${x.recall.feedback}\n`:''}`
-    :`## 第 ${x.k+1} 段${x.rounds.length?`(${chunkScore(x)} 分)`:''}\n`+[...x.rounds.map(roundMd),...(x.pending?[`**Q:** ${x.pending.q}\n\n${x.pending.a}\n\n> 還沒批改`]:[])].join('\n\n')+(x.points.length?`\n\n要點:\n${x.points.map(p=>'- '+p).join('\n')}`:'')+'\n').join('\n');
+    :`## 第 ${x.k+1} 段${x.rounds.length?`(${chunkScore(x)} 分)`:''}\n`+[...x.rounds.map(roundMd),...(x.pending?[`**Q:** ${x.pending.q}\n\n${x.pending.a}\n\n> 還沒批改`]:[])].join('\n\n')+(x.points.length?`\n\n要點:\n${x.points.map(p=>'- '+p).join('\n')}`:'')+'\n'+rvMd(r.id,x.k)).join('\n');
 }
 // everything written in one reading, chunk by chunk
 function answersHTML(rows){
   const one=(q,a,rest)=>`<p class="lq">${esc(q)}</p><div class="ans">${esc(a||'(空白)')}</div>${rest}`;
   return byChunk(rows).map(x=>x.k<0?`<section><h3>閉卷回想${x.recall.score!=null?`(${x.recall.score} 分)`:''}</h3><div class="ans">${esc(x.recall.a)}</div>${x.recall.feedback?`<p>${esc(x.recall.feedback)}</p>`:'<p class="small">還沒批改</p>'}</section>`
-    :`<section><h3>第 ${x.k+1} 段${x.rounds.length?`(${chunkScore(x)} 分)`:''}</h3>${x.rounds.map(y=>one(y.q,y.a,ui.good(y)+ui.fix(y))).join('')}${x.pending?one(x.pending.q,x.pending.a,'<p class="small">還沒批改</p>'):''}${ui.refs(x.rounds)}</section>`).join('');
+    :`<section><h3>第 ${x.k+1} 段${x.rounds.length?`(${chunkScore(x)} 分)`:''}</h3>${x.rounds.map(y=>one(y.q,y.a,ui.good(y)+ui.fix(y))).join('')}${x.pending?one(x.pending.q,x.pending.a,'<p class="small">還沒批改</p>'):''}${ui.refs(x.rounds)}${rvHTML(x.sid,x.k)}</section>`).join('');
 }
 const LOG_FIRST=5;
 // the reading in progress has its own box above, so it is left out here
 const logShown=()=>{const id=loadSaved()?.sid;return LG.filter(r=>r.id!==id)};
 function logHTML(a){
   if(!a.length)return '';
-  return `<section class="log" id="log"><h2>讀過的 ${a.length} 份</h2>${a.map((r,i)=>`<details data-i="${i}"${i>=LOG_FIRST?' hidden':''}><summary><span class="lt">${esc(r.title)}</span><span class="small">${esc(logLine(r))}</span></summary>
+  return `<section class="log" id="log"><h2>讀過的 ${a.length} 份</h2>${rvStat(a)}${a.map((r,i)=>`<details data-i="${i}"${i>=LOG_FIRST?' hidden':''}><summary><span class="lt">${esc(r.title)}</span><span class="small">${esc(logLine(r))}</span></summary>
     <ol class="pts">${r.items.map(x=>`<li value="${+x.k+1}"><b>${+x.v} 分</b> ${esc(x.q)}${x.g?`<br><span class="small">缺口:${esc(x.g)}</span>`:''}</li>`).join('')}</ol><div class="la" hidden></div>
     <div class="row actions tight">${ui.button('看我的回答',{kind:'lw',attrs:'hidden aria-expanded="false"'})}${ui.button('複製這份記錄',{kind:'lc'})}${ui.button('刪除',{kind:'ld ghost'})}</div><div class="lo"></div></details>`).join('')}
     ${a.length>LOG_FIRST?ui.button(`看全部 ${a.length} 份`,{id:'lall',kind:'ghost'}):''}</section>`;
@@ -127,7 +134,7 @@ function showLog(){
     $d('.lc').onclick=async()=>{const md=logMd(r,rows);
       try{await navigator.clipboard.writeText(md);toast('已複製這份記錄')}
       catch{const t=document.createElement('textarea');t.readOnly=true;t.value=md;$d('.lo').replaceChildren(t);t.select();toast('請從下方框框手動複製')}};
-    confirmTap($d('.ld'),rowsLabel,()=>{logDel(r.id);showLog()});
+    confirmTap($d('.ld'),rowsLabel,()=>{logDel(r.id);showLog();showReview()});
   });
   const m=$('#lall');if(m)m.onclick=()=>{box.querySelectorAll('details').forEach(d=>{d.hidden=false});m.remove()};
 }

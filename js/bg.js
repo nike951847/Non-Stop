@@ -1,4 +1,4 @@
-/* Non-stop · background card */
+/* Non-stop · background card: only for Claude, never shown. It lets later chunks be explained, asked about and graded with the notation defined earlier */
 /* ---------- background card: notation and terms for the whole document ---------- */
 let bgP=null;
 const bgKey=()=>{const t=docText();return (S.title||'')+'|'+t.length+'|'+t.slice(0,80)};
@@ -27,7 +27,7 @@ function ensureBg(){
     let rec;
     try{const r=await AI(bgPrompt(full.slice(0,DOC_MAX)),{...OPUS,effort:'low',cache:false});rec={key,text:String(r.text||'').trim().slice(0,4000)}}
     catch(e){noteDead(e);rec={key,text:'',err:errText(e)}}
-    if(bgKey()===key){S.bg=rec;save();showBg()}
+    if(bgKey()===key){S.bg=rec;save()}
     if(!rec.text)bgP=null;
   })();
   return bgP;
@@ -40,10 +40,4 @@ function bgBlock(){
 ${t}
 """
 `;
-}
-function bgHTML(){return S.bg?'<details class="ex bgc"><summary>背景卡:符號和術語</summary><div id="bgc" class="ext"></div></details>':''}
-function showBg(){
-  const el=$('#bgc');if(!el)return;const b=S.bg;
-  el.textContent=b?.text||(b?.err?'背景卡沒有做好:'+b.err:'整理中…(讀全文一次,之後每段的解釋、出題和批改都會參考它)');
-  math(el);
 }

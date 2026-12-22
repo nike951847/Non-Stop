@@ -93,7 +93,7 @@ summary::before{content:'';flex:none;margin-right:var(--s-2);border:5px solid tr
   background:color-mix(in oklab,var(--bg),var(--brand) calc(var(--h) * 12%));
   box-shadow:inset 0 0 calc(var(--h) * 160px) calc(var(--h) * 40px) color-mix(in srgb,var(--brand) calc(var(--h) * 45%),transparent)}
 .answer{display:block;min-height:min(46vh,420px);font-size:var(--t-lg);line-height:1.75;background:var(--bg);
-  border:3px solid color-mix(in oklab,var(--ink),var(--brand) calc(var(--h) * 100%))}
+  border:3px solid color-mix(in oklab,var(--ink),var(--brand) calc(var(--h,0) * 100%))}
 .answer:focus-visible{outline:none}
 .answer.flash{animation:wipe 600ms ease-out}
 @keyframes wipe{from{background:color-mix(in oklab,var(--bg),var(--brand) 18%)}to{background:var(--bg)}}
@@ -288,6 +288,8 @@ a.btn{display:inline-flex;align-items:center;min-height:var(--tap);border:1px so
 .la>section{padding:var(--s-4) 0;border-top:1px solid var(--line)}
 .la>section>h3{font-size:var(--t-lg)}
 .la .fix h3{font-size:var(--t-base)}
+.la h4{margin:var(--s-5) 0 var(--s-2)}
+.rvsrc{white-space:pre-wrap}
 .la .lq{font-weight:700;margin:var(--s-3) 0 var(--s-2)}
 
 /* reading: sticky countdown bar */

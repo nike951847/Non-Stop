@@ -63,9 +63,8 @@ ${prev?'前面段落:\n'+prev+'\n\n':''}本段原文:
 ${forAI(c).slice(0,6000)||NOTEXT}
 """`;
 }
-function exHTML(open=true){return (S.explain?`<details class="ex"${open?' open':''}>`+'<summary>Claude 的解釋</summary><div id="ex" class="ext"></div></details>':'')+bgHTML()}
+function exHTML(open=true){return (S.explain?`<details class="ex"${open?' open':''}>`+'<summary>Claude 的解釋</summary><div id="ex" class="ext"></div></details>':'')}
 function showEx(i){
-  showBg();
   const el=$('#ex');if(!el||S.idx!==i)return;
   const e=S.expl?.[i];
   if(e?.err&&!e.text){el.innerHTML='<p class="small" id="exe"></p><button id="exr">重試</button>';$('#exe').textContent=e.err;$('#exr').onclick=()=>{delete S.expl[i];ensureExpl(i)};return}
