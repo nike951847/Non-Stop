@@ -7,6 +7,7 @@ function errBox(where,e,retry){
   $('#bail').onclick=goDone;
 }
 async function start(){
+  viewing=false;
   S.chunks=buildChunks();if(!S.chunks.length)return;
   if(!S.title)S.title=(S.text.trim().split('\n')[0]||'').slice(0,30);
   S.verdict=null;S.recall=null;S.work=0;S.idx=0;S.res=[];S.wipes=0;S.lapses=0;S.away=0;S.spent=0;S.chars=0;S.streak=0;S.best=0;S.cw=false;S.ms='';S.chat={};S.expl={};qp={};ep={};
@@ -45,14 +46,16 @@ function fillSrc(c){
 function goRead(sec){
   S.phase='read';save();pips();
   const c=S.chunks[S.idx],two=!!(PDF&&c.pages?.length);
-  $('#main').innerHTML=`${ui.timer()}<div class="wrap">
+  // slides: big page, narrow side column. Plain text: one column, so everything shares the same edges
+  const side=visual(c)&&S.explain,plain=!visual(c)&&!two;
+  $('#main').innerHTML=`${ui.timer()}<div class="wrap ${plain?'col':''}">
    <div class="rbar"><span class="num" id="cd">${sec}</span><span class="lab" id="lb">秒・閱讀・第 ${S.idx+1} / ${S.chunks.length} 段${stageTag(c)}</span>
     <span class="rbtn"><button id="more" title="快捷鍵 +">+15 秒 <kbd>+</kbd></button><button id="done" class="ink" title="快捷鍵 Enter">讀完了 <kbd>Enter</kbd></button></span></div>
    <div id="eb"></div>
    ${visual(c)
-     ?`<div class="reader ${S.explain?'two':''}"><div>${S.idx===0&&S.layout?.meta?'<section class="meta"><p class="small">論文資訊(不出題)</p><div id="mc"></div></section>':''}${srcBlock(c)}</div>${S.explain?`<div>${exHTML()}</div>`:''}</div>`
+     ?`<div class="reader ${S.explain?'two':''} ${slideMode(c)?'wide':''}"><div>${S.idx===0&&S.layout?.meta?'<section class="meta"><p class="small">論文資訊(不出題)</p><div id="mc"></div></section>':''}${srcBlock(c)}</div>${side?`<div>${exHTML()}${askHTML()}</div>`:''}</div>`
      :`<div class="reader ${two?'two':''}"><p class="text" id="tx"></p>${two?'<div class="pages" id="pg"></div>':''}</div>${exHTML()}`}
-   ${askHTML()}
+   ${side?'':askHTML()}
   </div>`;
   fillSrc(c);if(S.idx===0)renderMeta();
   ensureExpl(S.idx);if(S.expl?.[S.idx]&&!ep[S.idx])ensureExpl(S.idx+1);showEx(S.idx);
@@ -112,15 +115,21 @@ function goWrite(){
   const q=k===0?r.q:r.rounds[k-1].follow_up;
   const dur=(k===0?d.write:d.fuWrite)*1000,early=k===0?d.early:d.fuEarly;
   S.phase='write';pips();
-  $('#main').innerHTML=`<div class="write" id="wr">${ui.timer()}<div class="wrap"><div class="wgrid">
+  $('#main').innerHTML=`<div class="write" id="wr">${ui.timer()}<div class="wrap"><div class="wgrid" id="wg">
    <p class="q wq"><small>${k===0?`第 ${S.idx+1} 段${stageTag(c)}・用自己的話解釋`:`追問 ${k} / ${d.fu}`}</small><span id="qq"></span></p>
    ${srcHTML(c)}
    <section class="ww">
-    ${ui.writeBox({label:'你的回答',hint:`${early} 秒後可以提早交;看原文時捲動或點一下也算在動`})}
+    ${ui.writeBox({label:'你的回答',hint:`${early} 秒後可以提早交;看原文時捲動或點一下也算在動`,src:true})}
    </section>
   </div></div></div>`;
   fillSrc(c);showEx(S.idx);
   $('#qq').textContent=q;math($('#qq'));
+  // phones: the source folds away at the first keystroke; the button brings it back and then it stays
+  const g=$('#wg'),st=$('#srct'),fold=v=>{g.classList.toggle('folded',v);st.textContent=v?'看原文':'收起原文';st.setAttribute('aria-expanded',!v);$('#main').scrollTop=0};
+  let auto=true;
+  st.onpointerdown=e=>e.preventDefault();   // keep the keyboard open
+  st.onclick=()=>{auto=false;fold(!g.classList.contains('folded'))};
+  $('#ans').addEventListener('input',()=>{if(auto&&matchMedia('(max-width:620px)').matches){auto=false;fold(true)}});
   bindWriteBox($('#wr'),{q,dur,early:early*1000});
 }
 // runs a writeBox: idle heat, wipes, timers. el is the .write screen that heats up.

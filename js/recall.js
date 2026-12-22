@@ -109,7 +109,7 @@ function priorText(){
 }
 function toDeep(){
   S.prior={title:S.title,why:S.verdict?.why||'',recall:S.recall?.score!=null?{score:S.recall.score,missed:S.recall.missed||[]}:null,
-    items:S.res.map((r,k)=>r?.rounds?.length?{stage:S.chunks[k]?.stage||'',q:r.q,a:r.rounds.map(x=>x.a).filter(Boolean).join(' / '),score:chunkScore(r),gap:r.rounds.map(x=>x.gap).filter(Boolean).pop()||''}:null).filter(Boolean)};
+    items:S.res.map((r,k)=>r?.rounds?.length?{stage:S.chunks[k]?.stage||'',q:r.q,a:r.rounds.map(x=>x.a).filter(Boolean).join(' / '),score:chunkScore(r),gap:lastGap(r)}:null).filter(Boolean)};
   S.depth='deep';start();
   toast('開始精讀:會參考略讀時的回答,不重複問');
 }

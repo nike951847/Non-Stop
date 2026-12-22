@@ -154,7 +154,7 @@ h2.sec{margin-top:var(--s-5);font-size:var(--t-base)}
 
 /* paper crops and pages */
 canvas.cc{width:var(--w)}
-.pages canvas{width:100%;height:auto;border-radius:var(--r-1);border:1px solid var(--line);background:var(--paper);margin-bottom:var(--s-3)}
+.pages canvas{width:100%;height:auto;background:var(--paper);margin-bottom:var(--s-3)}
 .crop{cursor:zoom-in;margin-bottom:var(--s-3)}
 .crop canvas,#mc canvas{display:block;max-width:100%;height:auto;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-1);margin:0}
 .crop.cf{background:var(--panel);border-radius:var(--r-2);padding:var(--s-3)}
@@ -205,6 +205,10 @@ main{flex:1;overflow:auto;position:relative}
 .rbtn button{white-space:nowrap}
 .reader{display:grid;gap:var(--s-5);grid-template-columns:minmax(0,1fr);align-items:start}
 .reader.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.reader.two.wide{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.reader .ask{margin-top:var(--s-5)}
+.reader~.ex,.reader~.ask{max-width:none}
+.col .reader p.text{max-width:none}
 .wgrid .ex,.reader .ex{margin-top:0}
 .src .pages{margin-top:var(--s-3)}
 
@@ -214,6 +218,7 @@ main{flex:1;overflow:auto;position:relative}
 .wgrid .ww{grid-area:w}
 .wgrid .src{grid-area:s;position:sticky;top:var(--s-5);max-height:calc(100vh - 150px);overflow:auto}
 .wgrid p.text{font-size:var(--t-base);line-height:1.8;padding:var(--s-4)}
+#srct{display:none}
 #wa{min-height:120px}
 
 /* feedback and recall feedback: one column */
@@ -246,12 +251,26 @@ main{flex:1;overflow:auto;position:relative}
 #copyout{min-height:160px;margin-top:var(--s-3);font-size:var(--t-sm)}
 
 @media(max-width:620px){
-  .reader.two{grid-template-columns:minmax(0,1fr)}
+  .reader.two,.reader.two.wide{grid-template-columns:minmax(0,1fr)}
   .wgrid{grid-template-columns:minmax(0,1fr);grid-template-areas:"q" "s" "w";grid-template-rows:auto}
   .wgrid .q{font-size:var(--t-lg);margin-bottom:var(--s-3)}
   .wgrid .src{position:static;max-height:38vh;border:1px solid var(--line);border-radius:var(--r-2);padding:var(--s-2);margin-bottom:var(--s-3)}
   .wgrid .pages canvas{margin-bottom:var(--s-1)}
-  .answer{min-height:30vh}
+  /* timers and buttons sit above the text: the keyboard covers whatever is below it */
+  .write .wrap{padding-top:var(--s-3)}
+  .wbox{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:0 var(--s-2);align-items:center}
+  .wbox>*{grid-column:1/-1}
+  .wbox .actions{display:contents}
+  .wbox .meters{grid-row:1;grid-column:1;margin:0;gap:var(--s-1) var(--s-2);grid-template-columns:2.6em minmax(0,1fr)}
+  .wbox .meters .num{font-size:var(--t-base)}
+  .wbox .actions button{grid-row:1;padding:var(--s-1) var(--s-3)}
+  .wgrid #srct{display:block;grid-column:2}
+  .wbox #sub{grid-column:3}
+  .wbox .wstate{grid-row:2;margin:var(--s-1) 0}
+  .wbox .answer{grid-row:3}
+  .wbox .actions .small{grid-row:4;grid-column:1/-1;margin-top:var(--s-2)}
+  .wgrid.folded .src{display:none}
+  .answer{min-height:min(30vh,240px)}
   .q{font-size:var(--t-lg)}
   .srow{gap:var(--s-3) var(--s-4)}
   .br{grid-template-columns:1.4em minmax(0,1fr) 2.2em auto}

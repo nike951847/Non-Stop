@@ -27,12 +27,13 @@ let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on
 
 /* ---------- SETUP ---------- */
 function renderSetup(){
-  S.phase='setup';pips();
-  const saved=loadSaved();
+  S.phase='setup';viewing=false;pips();
+  const saved=loadSaved(),last=loadLast();
   $('#main').innerHTML=`<div class="wrap narrow">
-  <h1>讀完就闔上,講給自己聽</h1>
+  <h1>讀一段,講一段</h1>
   <p class="lede">每段先讀 ${READ} 秒,再看著原文、用自己的話回答 Claude 的問題;看不懂可以隨時問 Claude。打字不能停,停 ${GRACE} 秒文字就清空(語音模式 ${VGRACE} 秒)。只能往前,不能跳段。</p>
   ${saved?`<div class="file"><b>上次讀到:${esc(saved.title||'未命名')}・第 ${saved.idx+1}/${saved.chunks.length} 段</b>${saved.file?.kind==='pdf'?`<button id="resume" class="go">繼續</button><button id="repdf">重新選 PDF 繼續</button><input id="fi2" type="file" accept=".pdf,application/pdf" hidden>`:'<button id="resume" class="go">繼續</button>'}<button id="drop" class="ghost">捨棄</button></div>`:''}
+  ${last?`<div class="file"><b>上次的總結:${esc(last.title||'未命名')}</b><button id="olast">打開總結</button><button id="dlast" class="ghost">刪除</button></div>`:''}
   ${S.file?`<div class="file"><b>${esc(S.file.name)}</b><span class="small">${esc(S.file.info)}</span><button id="rmfile" class="ghost">移除</button></div>`
    :`<textarea id="src" spellcheck="false" placeholder="貼上論文內文,或把 PDF/PPTX 拖進來。段落之間空一行。">${esc(S.text)}</textarea>`}
   <div class="row actions tight"><button id="pick">選 PDF / PPTX / TXT</button>${S.file?'':'<button id="demo" class="ghost">放範例試試</button>'}<span class="small" id="busy"></span><input id="fi" type="file" accept=".pdf,.pptx,.txt,.md,application/pdf" hidden></div>
@@ -58,13 +59,21 @@ function renderSetup(){
   m.ondragleave=()=>$('#src')?.classList.remove('over');
   m.ondrop=e=>{e.preventDefault();$('#src')?.classList.remove('over');const f=e.dataTransfer.files[0];f&&S.phase==='setup'&&loadFile(f)};
   on('#rmfile','click',()=>{S.prior=null;S.file=null;S.blocks=null;S.layout=null;PDF=null;renderSetup()});
-  on('#start','click',start);
+  restart($('#start'),start);
   on('#resume','click',()=>{Object.assign(S,saved);PDF=null;resume()});
   on('#repdf','click',()=>$('#fi2').click());
   on('#fi2','change',async e=>{const f=e.target.files[0];if(!f)return;
     try{const doc=await openPdf(f);if(f.name!==saved.file.name)toast('檔名和上次不同,頁面圖可能對不上。');Object.assign(S,saved);PDF=doc;resume()}
     catch(err){console.error(err);toast('讀取檔案失敗:'+(err.message||err));busy('')}});
-  on('#drop','click',()=>{try{localStorage.removeItem(KEY)}catch{};renderSetup()});
+  if(saved)confirmTap($('#drop'),'再按一次捨棄',()=>{try{localStorage.removeItem(KEY)}catch{};renderSetup()});
+  if(last){
+    confirmTap($('#dlast'),'再按一次刪除',()=>{dropLast();renderSetup()});
+    on('#olast','click',async()=>{
+      viewing=true;S=Object.assign(blank(),last);PDF=null;
+      if(S.file?.kind==='pdf'){$('#main').innerHTML=`<div class="wrap narrow">${ui.wait('載入上次的 PDF…')}</div>`;await restorePdf()}
+      goDone();
+    });
+  }
   updEst();
 }
 function updEst(){

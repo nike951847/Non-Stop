@@ -48,12 +48,23 @@ function bindAppeal(i,x,left){
   };
 }
 
+// what is still missing after the last answer; a gap closed by a follow-up no longer counts
+const LOW=60;
+const lastGap=r=>r?.rounds?.[r.rounds.length-1]?.gap||'';
+// chunks to look at again, lowest score first: every low score, plus any chunk with an open gap
+function reviewList(){
+  return S.res.map((r,k)=>{
+    const v=chunkScore(r);if(v==null)return null;
+    const x=r.rounds[r.rounds.length-1],g=lastGap(r)||(v<LOW?(x.score<LOW?x.feedback||'分數偏低,重讀這段。':'第一次沒答好,追問後才補上。'):'');
+    return g?{k,v,g}:null;
+  }).filter(Boolean).sort((a,b)=>a.v-b.v||a.k-b.k);
+}
 const VERDICT=[['deep','值得精讀'],['later','之後再看'],['no','不相關']];
 // short Markdown of the last gap per chunk, for the one-click save on the summary screen
 function reviewMd(gaps){
   const d=new Date(),day=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   return `# ${S.title||'閱讀筆記'}:最該回頭看的地方\n${day}\n\n`+gaps.map(o=>{const r=S.res[o.k]||{};
-    return `## 第 ${o.k+1} 段\n${r.q?`**題目:** ${r.q}\n\n`:''}**缺口:** ${o.g}\n${(r.points||[]).length?`\n要點:\n${r.points.map(p=>'- '+p).join('\n')}\n`:''}`}).join('\n');
+    return `## 第 ${o.k+1} 段(${o.v} 分)\n${r.q?`**題目:** ${r.q}\n\n`:''}**缺口:** ${o.g}\n${(r.points||[]).length?`\n要點:\n${r.points.map(p=>'- '+p).join('\n')}\n`:''}`}).join('\n');
 }
 function notesFull({avg,focus}){
   const vd=S.verdict?.v||S.verdict?.why?`## 篩選卡\n判斷:${(VERDICT.find(x=>x[0]===S.verdict.v)||[,'(未選)'])[1]}\n理由:${S.verdict.why||'(未填)'}\n\n`:'';
@@ -67,11 +78,13 @@ function notesBrief({avg,focus}){
   const vd=S.verdict?.v||S.verdict?.why?`篩選卡:${(VERDICT.find(x=>x[0]===S.verdict.v)||[,'(未選)'])[1]}${S.verdict.why?'・'+one(S.verdict.why,80):''}\n\n`:'';
   const blocks=S.res.map((r,k)=>{
     if(!r?.rounds?.length)return '';
-    const last=r.rounds[r.rounds.length-1],gap=r.rounds.map(x=>x.gap).filter(Boolean).pop();
+    const last=r.rounds[r.rounds.length-1],gap=lastGap(r);
     return `### 第 ${k+1} 段(${chunkScore(r)} 分)\n**Q:** ${one(r.rounds[0].q,200)}\n你答:${one(last.a,80)||'(空白)'}\n`+(gap?`缺口:${one(gap,160)}\n`:'')+((r.points||[]).length?(r.points||[]).map(p=>'- '+one(p,120)).join('\n')+'\n':'');
   }).filter(Boolean).join('\n');
   return `# ${S.title||'閱讀筆記'}(精簡)\n深度:${D().name}・理解 ${avg}・專注 ${focus}${S.recall?.score!=null?'・閉卷回想 '+S.recall.score:''}\n\n`+vd+blocks;
 }
+// starting over replaces the reading in progress, so ask first when there is one
+function restart(b,fn){loadSaved()?confirmTap(b,'會捨棄讀到一半的那份,再按一次',fn):b.onclick=fn}
 function goDone(){
   chatCtl?.abort();stopExpl();
   gradeCtl?.abort();T=null;W=null;
@@ -80,7 +93,7 @@ function goDone(){
   const skips=S.res.filter(r=>r?.skip).length;
   const avg=sc.length?Math.round(sc.reduce((a,b)=>a+b,0)/sc.length):0;
   const focus=Math.max(0,100-8*S.wipes-4*S.lapses-6*S.away);
-  const gaps=S.res.map((r,k)=>({k,g:r?.rounds?.map(x=>x.gap).filter(Boolean).pop()})).filter(o=>o.g);
+  const gaps=reviewList();
   const n=S.chunks.length,done=S.res.filter(r=>r?.rounds?.length||r?.skip).length;
   const st=(l,v)=>`<div><dt>${l}</dt><dd class="num">${v}</dd></div>`;
   const lookOf=k=>{const r=S.res[k],x=r.rounds[r.rounds.length-1];
@@ -94,10 +107,10 @@ function goDone(){
     <div class="seg" role="radiogroup" aria-label="篩選結果" id="vd">${VERDICT.map(([k,n])=>`<button role="radio" data-v="${k}" aria-checked="${S.verdict?.v===k}">${n}</button>`).join('')}</div>
     <textarea id="vwhy" spellcheck="false" placeholder="理由:例如這篇的方法哪一步能用在我的研究,或為什麼不相關。"></textarea>
     ${ui.actions(`${ui.button('開始精讀這篇',{id:'todeep',kind:'go'})}<span class="small">會帶入略讀的回答,精讀不重複問同樣的角度</span>`,{id:'tdw',hidden:S.verdict?.v!=='deep'})}</section>`:''}
-   <section><h2>每段分數</h2><div class="bars">${S.chunks.map((c,k)=>{const v=chunkScore(S.res[k]);return `<div class="br"><span class="small num">${k+1}</span><div class="t"${v==null?'':` style="--p:${v/100}"`}><span>${esc(S.res[k]?.skip?'不出題:'+S.res[k].reason:(c.t||'(頁面圖)').slice(0,60))}</span><b class="bt"><i></i></b></div><span class="num">${v??(S.res[k]?.skip?'略':'—')}</span>${v!=null&&v<60?ui.button('回去看',{kind:'ghost look-btn',attrs:`data-k="${k}" aria-expanded="false" aria-controls="lk${k}"`}):'<span></span>'}</div>${v!=null&&v<60?lookOf(k):''}`}).join('')}</div></section>
+   <section><h2>每段分數</h2><div class="bars">${S.chunks.map((c,k)=>{const v=chunkScore(S.res[k]);return `<div class="br"><span class="small num">${k+1}</span><div class="t"${v==null?'':` style="--p:${v/100}"`}><span>${esc(S.res[k]?.skip?'不出題:'+S.res[k].reason:(c.t||'(頁面圖)').slice(0,60))}</span><b class="bt"><i></i></b></div><span class="num">${v??(S.res[k]?.skip?'略':'—')}</span>${v!=null&&v<LOW?ui.button('回去看',{kind:'ghost look-btn',attrs:`data-k="${k}" aria-expanded="false" aria-controls="lk${k}"`}):'<span></span>'}</div>${v!=null&&v<LOW?lookOf(k):''}`}).join('')}</div></section>
    <dl class="stats">${st('理解分數',avg)}${st('專注度',focus)}${S.recall?.score!=null?st('閉卷回想',S.recall.score):''}${st('被清空',S.wipes)}${st('切走視窗',S.away)}</dl>
    <p class="small">專注度 = 100 − 8×被清空 − 4×停筆沒字 − 6×切走視窗</p>
-   <section class="review"><h2>最該回頭看的地方</h2>${gaps.length?`<ul class="pts">${gaps.map(o=>`<li><b>第 ${o.k+1} 段</b>:${esc(o.g)}</li>`).join('')}</ul>${ui.button('存成檔案',{id:'rvsave'})}<div id="rvo"></div>`:'<p>沒有明顯的缺口。</p>'}</section>
+   <section class="review"><h2>最該回頭看的地方</h2>${gaps.length?`<ul class="pts">${gaps.map(o=>`<li><b>第 ${o.k+1} 段(${o.v} 分)</b>:${esc(o.g)}</li>`).join('')}</ul>${ui.button('存成檔案',{id:'rvsave'})}<div id="rvo"></div>`:'<p>沒有明顯的缺口。</p>'}</section>
    ${ui.actions(`${ui.button('複製筆記',{id:'cp'})}${ui.button('複製完整筆記',{id:'cpf',kind:'ghost'})}${ui.button('同一份再讀一次',{id:'again'})}${ui.button('讀新的一份',{id:'new',kind:'go'})}`)}
    <div id="cpo"></div>
   </div>`;
@@ -113,7 +126,7 @@ function goDone(){
   if($('#vd')){
     $('#vwhy').value=S.verdict?.why||'';
     document.querySelectorAll('#vd button').forEach(b=>b.onclick=()=>{S.verdict={...S.verdict,v:b.dataset.v};document.querySelectorAll('#vd button').forEach(x=>x.setAttribute('aria-checked',x===b));$('#tdw').hidden=b.dataset.v!=='deep';save()});
-    $('#todeep').onclick=toDeep;
+    restart($('#todeep'),toDeep);
     $('#vwhy').oninput=e=>{S.verdict={...S.verdict,why:e.target.value};save()};
   }
   const copyMd=async(md,msg)=>{
@@ -122,6 +135,6 @@ function goDone(){
   };
   $('#cp').onclick=()=>copyMd(notesBrief({avg,focus}),'已複製精簡筆記');
   $('#cpf').onclick=()=>copyMd(notesFull({avg,focus}),'已複製完整筆記');
-  $('#again').onclick=start;
-  $('#new').onclick=()=>{try{localStorage.removeItem(KEY)}catch{};S=blank();PDF=null;renderSetup()};
+  restart($('#again'),start);
+  $('#new').onclick=()=>{S=blank();PDF=null;renderSetup()};   // the summary stays on the start screen
 }

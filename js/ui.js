@@ -1,6 +1,14 @@
 /* Non-stop · shared screen pieces. Each returns an HTML string; screens only combine these.
    Ids stay fixed because the flow code looks them up. Dynamic values go in as CSS variables only. */
 const nf=n=>Number(n||0).toLocaleString('en-US');
+// a button that destroys something asks once more before it runs
+function confirmTap(b,label,fn){
+  const old=b.textContent;let armed=false,t;
+  b.onclick=()=>{
+    if(armed){clearTimeout(t);armed=false;b.textContent=old;fn();return}
+    armed=true;b.textContent=label;t=setTimeout(()=>{armed=false;b.textContent=old},3000);
+  };
+}
 const ui={
   button:(label,{id='',kind='',attrs=''}={})=>`<button${id?` id="${id}"`:''}${kind?` class="${kind}"`:''}${attrs?' '+attrs:''}>${label}</button>`,
 
@@ -19,14 +27,15 @@ const ui={
     ${ui.track(n,done,cur)}<p class="ptext"><span id="pc"></span><span id="pw"></span><span id="ps"></span></p></div>`,
 
   // writing box shared by answers, follow-ups and closed-book recall; bindWriteBox() runs it
-  writeBox:({label,hint})=>`<div class="wbox">
+  // on phones the CSS moves the timers and buttons above the text so the keyboard does not cover them
+  writeBox:({label,hint,src=false})=>`<div class="wbox">
     <textarea id="ans" class="answer" spellcheck="false" aria-label="${label}"></textarea>
     <p class="wstate" id="ws" aria-live="polite"></p>
     <div class="meters">
      <span class="num" id="tl"></span><div class="bar time-bar"><i id="tm"></i></div>
      <span class="mlab">停筆</span><div class="bar"><i class="idle-bar"></i></div>
     </div>
-    ${ui.actions(`${ui.button('我說完了',{id:'sub',kind:'go',attrs:'disabled'})}<span class="small">${hint}</span>`)}
+    ${ui.actions(`${src?ui.button('收起原文',{id:'srct',attrs:'aria-expanded="true"'}):''}${ui.button('我說完了',{id:'sub',kind:'go',attrs:'disabled'})}<span class="small">${hint}</span>`)}
     <label class="row chk nowrap"><input id="vo" type="checkbox" ${S.voice?'checked':''}><span>語音模式・停 ${VGRACE} 秒才清空</span></label>
    </div>`,
 

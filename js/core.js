@@ -2,7 +2,7 @@
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const now=()=>performance.now();
-const KEY='feynman-read-v1';
+const KEY='feynman-read-v1', LAST='feynman-read-last';   // reading in progress; last finished summary
 const READ=30, GRACE=8, VGRACE=15;
 const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
 const PDFW='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -32,7 +32,20 @@ const D=()=>DEPTH[S.depth];
 /* ---------- storage ---------- */
 function prefs(){try{const o=JSON.parse(localStorage.getItem('feynman-read-prefs')||'{}');return{...(DEPTH[o.depth]?{depth:o.depth}:{}),...(typeof o.explain==='boolean'?{explain:o.explain}:{}),...(typeof o.voice==='boolean'?{voice:o.voice}:{}),...(typeof o.brk==='boolean'?{brk:o.brk}:{})}}catch{return{}}}
 function savePrefs(){try{localStorage.setItem('feynman-read-prefs',JSON.stringify({depth:S.depth,explain:S.explain,voice:S.voice,brk:S.brk}))}catch{}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
+// a finished summary moves to LAST so it can be opened again. viewing = LAST was opened from the start screen, so KEY may hold another reading
+let viewing=false;
+const answered=o=>!!o?.res?.some(r=>r?.rounds?.length);
+function save(){
+  const v=JSON.stringify(S);
+  if(S.phase==='done'&&answered(S)){try{localStorage.setItem(LAST,v);if(!viewing)localStorage.removeItem(KEY);return}catch{if(viewing)return}}
+  try{localStorage.setItem(KEY,v)}catch{}
+}
+function loadLast(){
+  const get=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch{return null}};
+  const o=get(LAST);if(answered(o))return o;
+  const k=get(KEY);return k?.phase==='done'&&answered(k)?k:null;   // summaries saved before LAST existed
+}
+function dropLast(){try{localStorage.removeItem(LAST);if(JSON.parse(localStorage.getItem(KEY)||'null')?.phase==='done')localStorage.removeItem(KEY)}catch{}}
 function loadSaved(){try{const o=JSON.parse(localStorage.getItem(KEY)||'null');return o&&o.chunks?.length&&!['setup','done'].includes(o.phase)?o:null}catch{return null}}
 
 /* ---------- Claude (inside the Claude app, on the viewer's own account) ---------- */
