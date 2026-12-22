@@ -11,5 +11,8 @@
 - 貼上:文章、Markdown、從網頁複製的內容、HTML 原始碼。HTML 會先轉成 Markdown(`js/markdown.js`)。
 - 網址不能直接抓(平台不讓頁面連外),會提示改用複製或下載 PDF。
 
+## 待讀清單
+存在瀏覽器的 IndexedDB(`js/queue.js`,最多 10 篇,PDF 連原檔一起存),不跨裝置同步。一次放多個檔案會直接進清單。
+
 ## 發布
 每次修改先 commit,再發布到 artifact,版本說明和 commit 訊息對應。

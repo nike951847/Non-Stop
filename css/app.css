@@ -242,6 +242,16 @@ main{flex:1;overflow:auto;position:relative}
 .tex.block{display:block;overflow-x:auto}
 .hint{margin:var(--s-2) 0 0}
 
+/* reading list: one card, the rest folded */
+.file.next>p,.file.next>b{flex:1 1 100%;margin:0}
+.file.next>b{font-size:var(--t-lg);line-height:1.4;overflow-wrap:anywhere}
+.file.next>.qi{flex:1 1 auto}
+.qrest{margin-bottom:var(--s-4)}
+.qrest summary{cursor:pointer;padding:var(--s-2) 0;color:var(--mute);font-weight:700}
+.qrow{display:flex;flex-wrap:wrap;gap:var(--s-1) var(--s-4);align-items:center;border-top:1px solid var(--line);padding:var(--s-3) 0}
+.qrow>b{flex:1 1 240px;overflow-wrap:anywhere}
+a.btn{display:inline-flex;align-items:center;min-height:var(--tap);border:1px solid var(--line);border-radius:var(--r-2);background:var(--bg);color:inherit;padding:var(--s-2) var(--s-4);font-weight:700;text-decoration:none}
+
 /* what has been read */
 .log{margin-top:var(--s-7)}
 .log details{border-top:1px solid var(--line)}

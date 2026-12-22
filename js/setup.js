@@ -34,37 +34,39 @@ function renderSetup(){
   <h1>讀一段,講一段</h1>
   <p class="lede">每段先讀 ${READ} 秒,再看著原文、用自己的話回答 Claude 的問題;看不懂可以隨時問 Claude。打字不能停,停 ${GRACE} 秒文字就清空(語音模式 ${VGRACE} 秒)。只能往前,不能跳段。</p>
   ${saved?`<div class="file"><b>上次讀到:${esc(saved.title||'未命名')}・第 ${saved.idx+1}/${saved.chunks.length} 段</b>${saved.file?.kind==='pdf'?`<button id="resume" class="go">繼續</button><button id="repdf">重新選 PDF 繼續</button><input id="fi2" type="file" accept=".pdf,application/pdf" hidden>`:'<button id="resume" class="go">繼續</button>'}<button id="drop" class="ghost">捨棄</button></div>`:''}
+  <div id="queue"></div>
   ${last?`<div class="file"><b>上次的總結:${esc(last.title||'未命名')}</b>${nextOpen(last)>=0?`<button id="olon">從第 ${nextOpen(last)+1} 段繼續</button>`:''}<button id="olast">打開總結</button><button id="dlast" class="ghost">刪除</button></div>`:''}
   ${S.file?`<div class="file"><b>${esc(S.file.name)}</b><span class="small">${esc(S.file.info)}</span><button id="rmfile" class="ghost">移除</button></div>`
    :`<textarea id="src" spellcheck="false" placeholder="貼上文章、網頁內容、Markdown 或 HTML,也可以把檔案拖進來。">${esc(S.text)}</textarea><p class="small hint" id="uh" aria-live="polite" hidden></p>`}
-  <div class="row actions tight"><button id="pick">選檔案</button>${S.file?'':'<button id="demo" class="ghost">放範例試試</button>'}<span class="small" id="busy">PDF、PPTX、Markdown、HTML、TXT</span><input id="fi" type="file" accept=".pdf,.pptx,.txt,.md,.markdown,.html,.htm,application/pdf" hidden></div>
+  <div class="row actions tight"><button id="pick">選檔案</button>${S.file?'':'<button id="demo" class="ghost">放範例試試</button>'}<span class="small" id="busy">${FILE_KINDS}</span><input id="fi" type="file" multiple accept=".pdf,.pptx,.txt,.md,.markdown,.html,.htm,application/pdf" hidden></div>
   <div class="seg" role="radiogroup" aria-label="閱讀深度">${Object.entries(DEPTH).map(([k,d])=>`<button role="radio" data-k="${k}" aria-checked="${S.depth===k}">${d.name}</button>`).join('')}</div>
   <p class="small" id="dds">${D().ds}</p>
   <label class="row chk"><input id="exo" type="checkbox" ${S.explain?'checked':''}> 每段附上 Claude 的解釋(Opus,中文簡明寫法)</label>
   <label class="row chk"><input id="vo0" type="checkbox" ${S.voice?'checked':''}> 語音模式:用系統聽寫回答,自動轉繁體並校正術語</label>
   <label class="row chk"><input id="bk0" type="checkbox" ${S.brk?'checked':''}> 每專心 20 分鐘,休息 60 秒(不離開頁面)</label>
   <label class="row chk"><input id="gd0" type="checkbox" ${S.guard?'checked':''}> 看回饋時防掛機:太久沒動靜會提醒,再不動就扣專注度</label>
-  <div class="row actions"><button id="start" class="go">開始閱讀</button><span id="est"></span></div>
+  <div class="row actions"><button id="start" class="go">開始閱讀</button><button id="keep">存到待讀</button><span id="est"></span></div>
   <p class="status" id="st"></p>
   ${logHTML()}
   </div>`;
-  bindLog();
+  bindLog();showQueue();
   const on=(id,ev,fn)=>{const el=$(id);if(el)el.addEventListener(ev,fn)};
-  on('#src','input',e=>{S.text=e.target.value;S.prior=null;if(!S.text.trim()){S.title='';S.md=false}updEst()});
+  on('#src','input',e=>{S.text=e.target.value;S.prior=null;if(!S.text.trim()){S.title='';S.md=false;if(QL.find(x=>x.id===qid)?.kind!=='url')qid=null}updEst()});
   on('#src','paste',e=>takeClip(e,e.clipboardData));
-  document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{S.depth=b.dataset.k;document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-checked',x===b));$('#dds').textContent=D().ds;savePrefs();updEst()});
+  document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{S.depth=b.dataset.k;document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-checked',x===b));$('#dds').textContent=D().ds;savePrefs();updEst();qTimes()});
   on('#exo','change',e=>{S.explain=e.target.checked;savePrefs()});
   on('#bk0','change',e=>{S.brk=e.target.checked;savePrefs()});
   on('#gd0','change',e=>{S.guard=e.target.checked;savePrefs()});
   on('#vo0','change',e=>{S.voice=e.target.checked;savePrefs();if(S.voice)loadCC().catch(()=>{})});
   on('#pick','click',()=>$('#fi').click());
-  on('#fi','change',e=>e.target.files[0]&&loadFile(e.target.files[0]));
-  on('#demo','click',()=>{S.prior=null;S.md=false;S.text=SAMPLE;S.title='範例:檢索練習與長期記憶';$('#src').value=SAMPLE;updEst()});
+  on('#fi','change',e=>takeFiles(e.target.files));
+  on('#keep','click',qKeep);
+  on('#demo','click',()=>{qid=null;S.prior=null;S.md=false;S.text=SAMPLE;S.title='範例:檢索練習與長期記憶';$('#src').value=SAMPLE;updEst()});
   const m=$('#main');
   m.ondragover=e=>{e.preventDefault();$('#src')?.classList.add('over')};
   m.ondragleave=()=>$('#src')?.classList.remove('over');
-  m.ondrop=e=>{e.preventDefault();$('#src')?.classList.remove('over');const f=e.dataTransfer.files[0];if(S.phase!=='setup')return;if(f)loadFile(f);else if($('#src')){$('#src').focus();if(!takeClip(e,e.dataTransfer))typeIn(e.dataTransfer.getData('text/plain'))}};
-  on('#rmfile','click',()=>{S.prior=null;S.file=null;S.blocks=null;S.layout=null;PDF=null;renderSetup()});
+  m.ondrop=e=>{e.preventDefault();$('#src')?.classList.remove('over');const fs=e.dataTransfer.files;if(S.phase!=='setup')return;if(fs.length)takeFiles(fs);else if($('#src')){$('#src').focus();if(!takeClip(e,e.dataTransfer))typeIn(e.dataTransfer.getData('text/plain'))}};
+  on('#rmfile','click',()=>{qid=null;S.prior=null;S.file=null;S.blocks=null;S.layout=null;PDF=null;renderSetup()});
   restart($('#start'),start);
   on('#resume','click',()=>{Object.assign(S,saved);PDF=null;resume()});
   on('#repdf','click',()=>$('#fi2').click());
@@ -83,11 +85,12 @@ function renderSetup(){
   }
   updEst();
 }
+const chunkSecs=stage=>{const d=D();return (stage?60:READ)+(d.early+d.write)/2+12+d.fu*(d.fuP??.6)*(d.fuWrite+d.reread+12)};
 function updEst(){
   const el=$('#est');if(!el)return;
   const uh=$('#uh'),url=S.file?'':urlHint(S.text);if(uh){uh.innerHTML=url;uh.hidden=!url}
-  const ch=url?[]:buildChunks(),n=ch.length,d=D();
-  const per=(ch[0]?.stage?60:READ)+(d.early+d.write)/2+12+d.fu*(d.fuP??.6)*(d.fuWrite+d.reread+12);
+  const ch=url?[]:buildChunks(),n=ch.length,per=chunkSecs(ch[0]?.stage);
+  if($('#keep'))$('#keep').disabled=!(n||url);
   el.textContent=n?`共 ${n} 段・約 ${Math.max(1,Math.round(n*per/60))} 分鐘`:'';
   updStatus();
 }
@@ -104,20 +107,28 @@ function updStatus(){
 /* ---------- file loading ---------- */
 const scriptP={};
 const loadScript=src=>scriptP[src]||(scriptP[src]=new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{delete scriptP[src];no(new Error('無法載入解析器'))};document.head.append(s)}));
+const FILE_KINDS='PDF、PPTX、Markdown、HTML、TXT';
+let lastFile=null, pdfSaved=Promise.resolve();   // the file on the start screen; the latest write of a PDF
 function busy(m){const b=$('#busy');if(b)b.textContent=m}
-async function loadFile(f){
+async function textFile(f){
+  const ext=f.name.split('.').pop().toLowerCase(),raw=await readText(f),name=f.name.replace(/\.[^.]+$/,''),web=/^x?html?$/.test(ext)||f.type==='text/html',r=web?htmlToMd(raw,true):null;
+  if(web&&!r.md.trim())throw new Error('這個 HTML 檔裡找不到內文');
+  const md=web||ext==='md'||ext==='markdown';
+  return {text:r?r.md:raw,md,title:r?r.title||name:(md&&mdTitle(raw))||name};
+}
+async function loadFile(f,quiet=false){
   const ext=(f.name.split('.').pop()||'').toLowerCase();
-  S.prior=null;
+  S.prior=null;qid=null;
   try{
     if(ext==='pdf')await loadPdf(f);
     else if(ext==='pptx')await loadPptx(f);
     else if(['txt','md','markdown','html','htm','xhtml'].includes(ext)||f.type.startsWith('text/')){
-      const raw=await readText(f),name=f.name.replace(/\.[^.]+$/,''),web=/^x?html?$/.test(ext)||f.type==='text/html',r=web?htmlToMd(raw,true):null;
-      if(web&&!r.md.trim())throw new Error('這個 HTML 檔裡找不到內文');
-      S.text=r?r.md:raw;S.md=web||ext==='md'||ext==='markdown';S.file=null;S.blocks=null;S.layout=null;PDF=null;S.title=r?r.title||name:(S.md&&mdTitle(raw))||name;
+      const r=await textFile(f);
+      S.text=r.text;S.md=r.md;S.title=r.title;S.file=null;S.blocks=null;S.layout=null;PDF=null;
     }
     else{toast('只支援 PDF、PPTX、Markdown、HTML、TXT');return}
-    renderSetup();
+    lastFile=f;if(!quiet)renderSetup();
+    return true;
   }catch(e){console.error(e);toast('讀取檔案失敗:'+(e.message||e));busy('')}
 }
 // older pages may not be UTF-8: follow the charset the file names
@@ -154,7 +165,7 @@ async function openPdfData(buf){
 }
 async function openPdf(f){
   const buf=await f.arrayBuffer();
-  idbPut({name:f.name,size:f.size,buf:buf.slice(0)});
+  pdfSaved=idbPut({name:f.name,size:f.size,buf:buf.slice(0)});
   return openPdfData(buf);
 }
 async function restorePdf(){

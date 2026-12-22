@@ -19,6 +19,7 @@ $('#quit').onclick=()=>{
 };
 
 /* ---------- boot ---------- */
+qLoad().then(qProbe);
 function boot(data){
   if(data?.chunks?.length&&['read','write','grade','fb','prep','recall','rgrade','rfb','break','warm'].includes(data.phase)){Object.assign(S,data);resume();return}
   renderSetup();
