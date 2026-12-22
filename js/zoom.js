@@ -10,11 +10,16 @@ async function zoomPage(box,p,i=null){
   if(i!=null&&placed!==i&&S.idx===i){if(home)zoomAt.set(p,home);else if(S.chunks[i]?.pages?.length===1)zoomAt.delete(p);placed=i}
   if(!box.isConnected)return;
   const el=document.createElement('div');el.className='zpage';
-  el.innerHTML=`<div class="zbar"><span class="small">第 ${p} 頁・${home?'黃色是這一段':'雙指或點兩下放大'}</span>${home?'<button class="zh">這一段</button>':''}<button class="zr ghost" hidden>整頁</button><button class="zo" aria-label="縮小第 ${p} 頁">−</button><button class="zi" aria-label="放大第 ${p} 頁">＋</button></div><div class="zv"><div class="zl"><canvas></canvas></div></div>`;
+  el.innerHTML=`<div class="zbar"><span class="small">第 ${p} 頁・${home?'黃線旁是這一段':'雙指或點兩下放大'}</span>${home?'<button class="zh">這一段</button>':''}<button class="zr ghost" hidden>整頁</button><button class="zo" aria-label="縮小第 ${p} 頁">−</button><button class="zi" aria-label="放大第 ${p} 頁">＋</button></div><div class="zv"><div class="zl"><canvas></canvas></div></div>`;
   box.append(el);
   const fr=el.querySelector('.zv'),layer=el.querySelector('.zl'),base=el.querySelector('canvas'),q=s=>el.querySelector(s);
   fr.style.setProperty('--ar',v1.width/v1.height);
   (areas||[]).forEach(r=>{const m=document.createElement('i');m.className='zm';for(const [k,v] of [['--l',r.x0],['--t',r.y0],['--w',r.x1-r.x0],['--h',r.y1-r.y0]])m.style.setProperty(k,v);layer.append(m)});
+  if(areas){   // fade everything except the chunk: one sheet over the page with a hole per area
+    const pt=(x,y)=>`${(x*100).toFixed(2)}% ${(y*100).toFixed(2)}%`,v=document.createElement('i');v.className='zf';
+    v.style.clipPath=`polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,${areas.map(r=>{const a=r.x0-.012,b=r.x1+.007,c=r.y0-.004,d=r.y1+.004;return[pt(a,c),pt(b,c),pt(b,d),pt(a,d),pt(a,c),'0 0'].join(',')}).join(',')})`;
+    layer.append(v);
+  }
   const dpr=window.devicePixelRatio||1,s={z:1,x:0,y:0,...zoomAt.get(p)};
   let timer,task=null,sharp=null;
   // draw only what is visible, at the current zoom
