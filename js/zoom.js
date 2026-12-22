@@ -2,6 +2,18 @@
    The page keeps its frame; only the layer inside moves. After a move the visible part is drawn again so small print stays sharp. */
 const ZMAX=8;
 const zoomAt=new Map();   // page -> {z,x,y}; x,y = top left corner as a share of the page. Kept between reading, writing and chunks on the same page
+// soft veil over the page: clear over the chunk plus a margin, then a gradual fade. Small on purpose; stretching keeps it smooth
+function fade(areas,ar){
+  const w=240,h=Math.round(w/ar),cv=document.createElement('canvas'),x=cv.getContext('2d'),im=x.createImageData(w,h);
+  const PAD=.016,SOFT=.09;   // margin and fade distance as shares of the page width
+  for(let j=0,o=3;j<h;j++)for(let i=0;i<w;i++,o+=4){
+    const px=(i+.5)/w,py=(j+.5)/w;let d=9;
+    for(const r of areas)d=Math.min(d,Math.hypot(Math.max(r.x0-px,px-r.x1,0),Math.max(r.y0/ar-py,py-r.y1/ar,0)));
+    const t=clamp((d-PAD)/SOFT,0,1);
+    im.data[o-3]=im.data[o-2]=im.data[o-1]=255;im.data[o]=Math.round(t*t*(3-2*t)*125);
+  }
+  cv.width=w;cv.height=h;cv.className='zf';x.putImageData(im,0,0);return cv;
+}
 let placed=-1;             // chunk the view was last moved to; writing keeps whatever view reading ended with
 // i: chunk to point at on this page (left out in the full-page overlay)
 async function zoomPage(box,p,i=null){
@@ -15,11 +27,7 @@ async function zoomPage(box,p,i=null){
   const fr=el.querySelector('.zv'),layer=el.querySelector('.zl'),base=el.querySelector('canvas'),q=s=>el.querySelector(s);
   fr.style.setProperty('--ar',v1.width/v1.height);
   (areas||[]).forEach(r=>{const m=document.createElement('i');m.className='zm';for(const [k,v] of [['--l',r.x0],['--t',r.y0],['--w',r.x1-r.x0],['--h',r.y1-r.y0]])m.style.setProperty(k,v);layer.append(m)});
-  if(areas){   // fade everything except the chunk: one sheet over the page with a hole per area
-    const pt=(x,y)=>`${(x*100).toFixed(2)}% ${(y*100).toFixed(2)}%`,v=document.createElement('i');v.className='zf';
-    v.style.clipPath=`polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,${areas.map(r=>{const a=r.x0-.012,b=r.x1+.007,c=r.y0-.004,d=r.y1+.004;return[pt(a,c),pt(b,c),pt(b,d),pt(a,d),pt(a,c),'0 0'].join(',')}).join(',')})`;
-    layer.append(v);
-  }
+  if(areas)layer.append(fade(areas,v1.width/v1.height));
   const dpr=window.devicePixelRatio||1,s={z:1,x:0,y:0,...zoomAt.get(p)};
   let timer,task=null,sharp=null;
   // draw only what is visible, at the current zoom

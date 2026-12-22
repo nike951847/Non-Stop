@@ -175,9 +175,9 @@ canvas.cc{width:var(--w)}
 .zpage .zl canvas{display:block;width:100%;height:100%;margin:0;border-radius:0}
 .zpage .zl .zd{position:absolute;left:calc(var(--l) * 100%);top:calc(var(--t) * 100%);width:calc(var(--k) * 100%);height:calc(var(--k) * 100%)}
 /* the chunk's place on the page: a highlighter line beside it, the rest slightly faded. The content itself is never tinted */
-.zm{position:absolute;z-index:1;pointer-events:none;left:calc(var(--l) * 100%);top:calc(var(--t) * 100%);width:calc(var(--w) * 100%);height:calc(var(--h) * 100%)}
+.zm{position:absolute;z-index:2;pointer-events:none;left:calc(var(--l) * 100%);top:calc(var(--t) * 100%);width:calc(var(--w) * 100%);height:calc(var(--h) * 100%)}
 .zm::before{content:'';position:absolute;top:0;bottom:0;right:calc(100% + 5px / var(--z));width:calc(5px / var(--z));background:var(--hl);border-radius:calc(2px / var(--z))}
-.zf{position:absolute;inset:0;z-index:1;pointer-events:none;background:var(--paper);opacity:.5}
+.zpage .zl .zf{position:absolute;background:none;inset:0;z-index:1;pointer-events:none}
 .ov .zpage{max-width:1000px;margin-inline:auto}
 
 /* overlays */

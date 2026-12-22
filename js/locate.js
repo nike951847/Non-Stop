@@ -44,6 +44,6 @@ async function locate(p,i){
 // view that fits the width of the area the chunk starts in, with that area at the top
 function viewOf(rs){
   const all=rs.reduce((s,r)=>s+r.n,0),r=rs.find(r=>r.n>=all*.2)||rs.reduce((a,b)=>b.n>a.n?b:a);
-  const pad=.012,z=clamp(1/(r.x1-r.x0+2*pad),1,5);
+  const pad=.022,z=clamp(1/(r.x1-r.x0+2*pad),1,5);
   return{z,x:(r.x0+r.x1)/2-.5/z,y:r.y0-pad};
 }
