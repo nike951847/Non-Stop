@@ -31,6 +31,9 @@ button{cursor:pointer;min-height:var(--tap);border-radius:var(--r-2);border:1px 
 button:hover:not(:disabled){border-color:var(--mute)}
 button:disabled{opacity:.35;cursor:not-allowed}
 button.go,button.ink{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+/* square button with one line icon; needs an aria-label */
+button.icon{flex:none;width:var(--tap);padding:0;display:grid;place-items:center}
+button.icon svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 button.ghost{border-color:transparent;background:transparent;color:var(--mute);font-weight:500}
 button.ghost:hover:not(:disabled){color:var(--ink);border-color:transparent}
 
@@ -156,10 +159,11 @@ h2.sec{margin-top:var(--s-5);font-size:var(--t-base)}
 /* ask Claude */
 .ask{margin-top:var(--s-6);border-top:1px solid var(--line);padding-top:var(--s-5);max-width:var(--w-col)}
 .ask h2{font-size:var(--t-base)}
+.ask h2 .small{font-weight:400;margin-left:var(--s-3)}
 #chat .cq{font-weight:700;margin:var(--s-4) 0 var(--s-1)}
 #chat .ca{white-space:pre-wrap;background:var(--panel);border-radius:var(--r-2);padding:var(--s-3) var(--s-4);line-height:1.75}
-#askf{margin-top:var(--s-3)}
-#askq{flex:1 1 220px;min-height:var(--tap);border:1px solid var(--line);border-radius:var(--r-2);background:var(--bg);padding:var(--s-2) var(--s-3)}
+#askf{margin-top:var(--s-3);flex-wrap:nowrap;align-items:stretch;gap:var(--s-2)}
+#askq{flex:1;min-height:var(--tap);border:1px solid var(--line);border-radius:var(--r-2);background:var(--bg);padding:var(--s-2) var(--s-3)}
 #askf.float{position:fixed;left:50%;bottom:max(var(--s-3),env(safe-area-inset-bottom));transform:translateX(-50%);width:min(var(--w-col),calc(100% - var(--s-5)));margin:0;z-index:var(--z-float);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-2);padding:var(--s-2);box-shadow:0 8px 24px rgba(0,0,0,.18);flex-wrap:nowrap}
 #askf.float::before{content:'問 Claude・往上捲可以看原文';position:absolute;top:-24px;left:var(--s-1);font-size:12px;color:var(--mute);background:var(--bg);padding:0 var(--s-2);border-radius:var(--r-1)}
 #askf.float input{flex:1;min-width:0}

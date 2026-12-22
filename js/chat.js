@@ -2,8 +2,8 @@
 /* ---------- ask Claude about the current chunk ---------- */
 let chatCtl=null;
 function askHTML(){
-  return `<div class="ask"><h2>有問題?問 Claude</h2><div id="chat"></div>
-   <form id="askf" class="row"><input id="askq" type="text" autocomplete="off" placeholder="${S.phase==='read'?'例如:這一步為什麼要這樣做?(問的時候計時暫停)':'例如:我哪裡想錯了?舉個例子給我看'}" aria-label="問 Claude"><button class="ink" id="asks">問</button></form></div>`;
+  return `<div class="ask"><h2>有問題?問 Claude${S.phase==='read'?'<span class="small">計時會暫停</span>':''}</h2><div id="chat"></div>
+   <form id="askf" class="row"><input id="askq" type="text" autocomplete="off" placeholder="${S.phase==='read'?'這一步為什麼要這樣做?':'我哪裡想錯了?'}" aria-label="問 Claude"><button class="ink icon" id="asks" aria-label="送出問題" title="送出問題"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16.5V4M4.5 9.5 10 4l5.5 5.5"/></svg></button></form></div>`;
 }
 function renderChat(){
   const box=$('#chat');if(!box)return;
