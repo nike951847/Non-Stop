@@ -55,7 +55,7 @@ function goRead(sec){
   // slides: big page, narrow side column. Plain text: one column, so everything shares the same edges
   const side=visual(c)&&S.explain,plain=!visual(c)&&!two;
   $('#main').innerHTML=`${ui.timer()}<div class="wrap ${plain?'col':''}">
-   <div class="rbar"><span class="num" id="cd">${sec}</span><span class="lab" id="lb">秒・閱讀・第 ${S.idx+1} / ${S.chunks.length} 段${stageTag(c)}</span>
+   <div class="rbar"><span class="num" id="cd">${sec}</span><span class="lab" id="lb">秒・<span id="rs">閱讀</span>・第 ${S.idx+1} / ${S.chunks.length} 段${stageTag(c)}</span>
     <span class="rbtn"><button id="more" title="快捷鍵 +">+15 秒 <kbd>+</kbd></button><button id="done" class="ink" title="快捷鍵 Enter">讀完了 <kbd>Enter</kbd></button></span></div>
    <div id="eb"></div>
    ${visual(c)
@@ -73,13 +73,13 @@ function goRead(sec){
   const idx=S.idx,mine=T;
   ensureQuestion(idx).then(()=>{
     if(!S.res[idx]?.skip||T!==mine)return;
-    T.dur=Math.min(T.dur,now()-T.t0+5000);
+    T.dur=Math.min(T.dur,readUsed()+5000);
     $('#lb').textContent=`不出題:${S.res[idx].reason}。5 秒後跳下一段`;
     ensureQuestion(idx+1).catch(()=>{});
     ensureExpl(idx+1);
   }).catch(()=>{});
 }
-function addRead(){if(T?.kind!=='read')return;T.dur+=15000;const c=$('#cd');if(c&&!T.paused)c.textContent=Math.ceil(Math.max(0,T.dur-(now()-T.t0))/1000);toast('多 15 秒')}
+function addRead(){if(T?.kind!=='read')return;T.dur+=15000;showRead()}
 // streak: chunks in a row without a wipe; milestones at 1/4, 1/2, 3/4 of the chunks
 const MILES=[[.75,'剩四分之一了'],[.5,'過半了'],[.25,'四分之一了']];
 function tally(){
@@ -97,7 +97,7 @@ async function renderPages(pages){
 async function endRead(){
   if(!T||T.kind!=='read')return;
   chatCtl?.abort();
-  S.spent+=Math.min(now()-T.t0,T.dur);T=null;
+  S.spent+=Math.min(readUsed(),T.dur);T=null;
   const b=$('#done');if(b)b.disabled=true;const m=$('#more');if(m)m.disabled=true;
   const i=S.idx,live=()=>S.phase==='read'&&S.idx===i;  // 提早結束 while waiting must not reopen the writing screen
   const wait=async()=>{

@@ -22,6 +22,11 @@ const setP=(el,v)=>el?.style.setProperty('--p',clamp(v,0,1).toFixed(4));
 // status line under the answer box; only rewritten when the state changes so screen readers hear it once
 const WSTATE={start:['開始打字。停太久,文字會被清空。',''],ok:['不用寫得完美,繼續寫。',''],slow:['停太久了,繼續寫。','ink'],near:['快要清空了!','hot'],wiped:['清空了,從頭再寫。','hot']};
 function writeState(k){if(!W||W.st===k)return;W.st=k;const el=$('#ws');if(!el)return;el.textContent=WSTATE[k][0];el.className='wstate '+WSTATE[k][1]}
+// time used so far on this chunk, without the pauses
+const readUsed=()=>(T.paused||now())-T.t0;
+// also drawn while paused, so added time shows at once
+function showRead(){const rem=Math.max(0,T.dur-readUsed());$('#cd').textContent=Math.ceil(rem/1000);setP($('#tb'),rem/T.dur);return rem}
+function readState(){const s=$('#rs');if(s)s.textContent=T.paused?'暫停':'閱讀';$('.rbar')?.classList.toggle('hold',!!T.paused)}
 function tick(){
   const t=now(),dt=Math.min(1000,t-lastTick);lastTick=t;
   if(['read','write','grade','fb'].includes(S.phase)&&!document.hidden)S.work=(S.work||0)+dt;
@@ -35,11 +40,9 @@ function tick(){
   }
   if(T.kind==='fb'){idleTick(t);return}
   if(T.kind==='read'){
-    if(T.paused)return;
-    const rem=Math.max(0,T.dur-(t-T.t0));
-    $('#cd').textContent=Math.ceil(rem/1000);
-    setP($('#tb'),rem/T.dur);
-    if(rem<=0)endRead();
+    if(asking(t)){if(!T.paused){T.paused=t;readState()}}
+    else if(T.paused){T.t0+=t-T.paused;T.paused=0;readState()}
+    if(showRead()<=0&&!T.paused)endRead();
   }else if(T.kind==='write'&&W){
     const rem=Math.max(0,W.dur-(t-W.t0));
     const idle=Math.max(0,t-W.last),g=(S.voice?VGRACE:GRACE)*1000;

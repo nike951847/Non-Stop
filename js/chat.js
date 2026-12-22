@@ -1,6 +1,10 @@
 /* Non-stop · ask Claude */
 /* ---------- ask Claude about the current chunk ---------- */
 let chatCtl=null;
+// the reading countdown stops while a question is being written or answered. A draft left alone for ASK_HOLD stops counting as writing
+const ASK_HOLD=30000;
+let askAt=-1e9;   // last sign of writing in the ask box
+const asking=t=>{const q=$('#askq');return !!chatCtl||!!q&&t-askAt<ASK_HOLD&&(!!q.value.trim()||document.activeElement===q)};
 function askHTML(){
   return `<div class="ask"><h2>有問題?問 Claude${S.phase==='read'?'<span class="small">計時會暫停</span>':''}</h2><div id="chat"></div>
    <form id="askf" class="row"><input id="askq" type="text" autocomplete="off" placeholder="${S.phase==='read'?'這一步為什麼要這樣做?':'我哪裡想錯了?'}" aria-label="問 Claude"><button class="ink icon" id="asks" aria-label="送出問題" title="送出問題"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16.5V4M4.5 9.5 10 4l5.5 5.5"/></svg></button></form></div>`;
@@ -20,9 +24,11 @@ function bindAsk(){
     if(on&&!fl){ph.style.setProperty('--h',f.offsetHeight+'px');f.before(ph);f.classList.add('float')}
     else if(!on&&fl){f.classList.remove('float');ph.remove()}
   };
-  q.addEventListener('input',upd);
+  askAt=-1e9;
+  q.addEventListener('input',()=>{askAt=now();upd()});
+  q.addEventListener('focus',()=>{askAt=now()});
   q.addEventListener('keydown',e=>{if(e.key==='Escape'&&f.classList.contains('float')){e.stopPropagation();q.blur()}});
-  f.onsubmit=e=>{e.preventDefault();const v=q.value.trim();if(!v||chatCtl)return;q.value='';upd();askClaude(v);
+  f.onsubmit=e=>{e.preventDefault();const v=q.value.trim();if(!v||chatCtl)return;q.value='';askAt=-1e9;upd();askClaude(v);
     requestAnimationFrame(()=>[...document.querySelectorAll('#chat .cq')].pop()?.scrollIntoView({behavior:'smooth',block:'start'}))};
 }
 const DOC_MAX=60000;
@@ -52,7 +58,6 @@ async function askClaude(q){
   const i=S.idx,list=(S.chat[i]=S.chat[i]||[]),item={q,a:''};
   const hist=list.filter(m=>m.a);list.push(item);renderChat();
   const el=[...document.querySelectorAll('#chat .ca')].pop();
-  if(T?.kind==='read'&&!T.paused)T.paused=now();
   const turns=[{role:'user',content:chatIntro(i)}];
   for(const m of hist)turns.push({role:'user',content:m.q},{role:'assistant',content:m.a});
   turns.push({role:'user',content:q});
@@ -67,7 +72,6 @@ async function askClaude(q){
     if(!item.a){list.splice(list.indexOf(item),1)}
   }finally{
     chatCtl=null;
-    if(T?.kind==='read'&&T.paused){T.t0+=now()-T.paused;T.paused=0}
     save();if(S.idx===i)renderChat();
     if(item.err&&!list.includes(item)&&S.idx===i){const b=$('#chat');if(b){const d=document.createElement('p');d.className='small';d.textContent=item.err;b.append(d)}}
   }

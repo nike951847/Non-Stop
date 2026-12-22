@@ -282,6 +282,7 @@ a.btn{display:inline-flex;align-items:center;min-height:var(--tap);border:1px so
 .rbar{position:sticky;top:4px;z-index:var(--z-bar);background:var(--bg);display:flex;flex-wrap:nowrap;align-items:center;gap:var(--s-3) var(--s-4);padding:var(--s-3) 0;margin:calc(-1 * var(--s-3)) 0 var(--s-4);border-bottom:1px solid var(--line)}
 .rbar .num{font-size:var(--t-xl);line-height:1;min-width:1.6em}
 .rbar .lab{color:var(--mute);flex:1 1 auto;min-width:0;line-height:1.4;font-size:var(--t-sm)}
+.rbar.hold .num{color:var(--mute)}
 .rbtn{display:flex;gap:var(--s-2);margin-left:auto;flex:none}
 .rbtn button{white-space:nowrap}
 .reader{display:grid;gap:var(--s-5);grid-template-columns:minmax(0,1fr);align-items:start}
