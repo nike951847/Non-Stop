@@ -49,7 +49,7 @@ function renderSetup(){
   <p class="status" id="st"></p>
   ${logHTML()}
   </div>`;
-  bindLog();showQueue();
+  bindLog();showQueue();idbClean();
   const on=(id,ev,fn)=>{const el=$(id);if(el)el.addEventListener(ev,fn)};
   on('#src','input',e=>{S.text=e.target.value;S.prior=null;if(!S.text.trim()){S.title='';S.md=false;if(QL.find(x=>x.id===qid)?.kind!=='url')qid=null}updEst()});
   on('#src','paste',e=>takeClip(e,e.clipboardData));
@@ -72,7 +72,8 @@ function renderSetup(){
   on('#repdf','click',()=>$('#fi2').click());
   on('#fi2','change',async e=>{const f=e.target.files[0];if(!f)return;
     try{const doc=await openPdf(f);if(f.name!==saved.file.name)toast('檔名和上次不同,頁面圖可能對不上。');Object.assign(S,saved);S.file.key=pdfKey(f);PDF=doc;resume()}
-    catch(err){console.error(err);toast('讀取檔案失敗:'+(err.message||err));busy('')}});
+    catch(err){console.error(err);toast('讀取檔案失敗:'+(err.message||err));busy('');idbClean()}
+    finally{pdfOpening=null}});
   if(saved)confirmTap($('#drop'),'再按一次捨棄',()=>{try{localStorage.removeItem(KEY)}catch{};renderSetup()});
   if(last){
     if($('#olon'))restart($('#olon'),()=>{S=Object.assign(blank(),last);PDF=null;goOn()});
@@ -129,7 +130,8 @@ async function loadFile(f,quiet=false){
     else{toast('只支援 PDF、PPTX、Markdown、HTML、TXT');return}
     lastFile=f;if(!quiet)renderSetup();
     return true;
-  }catch(e){console.error(e);toast('讀取檔案失敗:'+(e.message||e));busy('')}
+  }catch(e){console.error(e);toast('讀取檔案失敗:'+(e.message||e));busy('');idbClean()}
+  finally{pdfOpening=null}
 }
 // older pages may not be UTF-8: follow the charset the file names
 async function readText(f){
@@ -151,11 +153,17 @@ function takeClip(e,dt){
   typeIn(r.md);el.scrollTop=0;toast('已轉成 Markdown');return true;
 }
 function idb(){return new Promise((ok,no)=>{const r=indexedDB.open('feynman-read',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
-// one stored PDF per reading that may still need it: the one in progress, the last summary, and the one just opened
+// one stored PDF per reading that may still need it: the one in progress, the last summary, the one on screen, and the one being opened
 const pdfKey=f=>`${f.name}|${f.size}`;
 async function idbPut(v){try{const db=await idb();await new Promise((ok,no)=>{const t=db.transaction('f','readwrite');const st=t.objectStore('f'),key=pdfKey(v);st.put(v,key);
-  const keep=new Set([key,...[loadSaved(),loadLast()].filter(o=>o?.file?.kind==='pdf').map(o=>o.file.key||'pdf')]);
-  const ks=st.getAllKeys();ks.onsuccess=()=>ks.result.forEach(k=>{if(!keep.has(k))st.delete(k)});t.oncomplete=ok;t.onerror=()=>no(t.error)})}catch(e){console.warn(e)}}
+  prunePdfs(st,key);t.oncomplete=ok;t.onerror=()=>no(t.error)})}catch(e){console.warn(e)}}
+let pdfOpening=null;   // key of a PDF being read in; nothing else points at it yet
+function prunePdfs(st,key){
+  const keep=new Set([key,pdfOpening,...[loadSaved(),loadLast(),S].filter(o=>o?.file?.kind==='pdf').map(o=>o.file.key||'pdf')]);
+  const ks=st.getAllKeys();ks.onsuccess=()=>ks.result.forEach(k=>{if(!keep.has(k))st.delete(k)});
+}
+// a discarded reading takes its PDF with it; runs each time the start screen is drawn
+async function idbClean(){try{await pdfSaved;const db=await idb();await new Promise((ok,no)=>{const t=db.transaction('f','readwrite');prunePdfs(t.objectStore('f'));t.oncomplete=ok;t.onerror=()=>no(t.error)});db.close()}catch(e){console.warn(e)}}
 async function idbGet(key='pdf'){try{const db=await idb();return await new Promise((ok,no)=>{const q=db.transaction('f').objectStore('f').get(key);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})}catch{return null}}
 async function openPdfData(buf){
   busy('載入 PDF 解析器…');
@@ -164,6 +172,7 @@ async function openPdfData(buf){
   return window.pdfjsLib.getDocument({data:new Uint8Array(buf),isEvalSupported:false}).promise;
 }
 async function openPdf(f){
+  pdfOpening=pdfKey(f);
   const buf=await f.arrayBuffer();
   pdfSaved=idbPut({name:f.name,size:f.size,buf:buf.slice(0)});
   return openPdfData(buf);
