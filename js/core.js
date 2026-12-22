@@ -4,6 +4,8 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const now=()=>performance.now();
 const KEY='feynman-read-v1', LAST='feynman-read-last', SAVER='feynman-read-head';   // reading in progress; last finished summary; who saved last
 const READ=30, GRACE=8, VGRACE=15;
+const THINK=30;     // seconds an empty answer box may stay empty
+const BACK_N=15;    // characters to type after a wipe to get the text back
 const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
 const PDFW='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const JSZ='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
@@ -24,7 +26,7 @@ const SAMPLE=`多數學生複習時會重讀課本或畫重點,因為讀第二�
 
 不過,難度必須在可以克服的範圍內。如果材料完全沒讀懂,硬要回想只會帶來挫折與錯誤的記憶。所以實務上常搭配回饋:回想之後對照原文,找出遺漏或誤解,再試一次。費曼學習法的流程——讀、用自己的話解釋、找出卡住的地方、回頭補齊——本質上就是「檢索加回饋」的循環。`;
 
-const blank=()=>({phase:'setup',sid:'',depth:'normal',title:'',text:'',md:false,file:null,blocks:null,perPage:false,layout:null,chunks:[],verdict:null,recall:null,pending:null,prior:null,bg:null,work:0,brk:true,idx:0,res:[],wipes:0,lapses:0,away:0,idle:0,guard:true,spent:0,chars:0,streak:0,best:0,cw:false,ms:'',chat:{},expl:{},explain:true,voice:false,...prefs()});
+const blank=()=>({phase:'setup',sid:'',depth:'normal',title:'',text:'',md:false,file:null,blocks:null,perPage:false,layout:null,chunks:[],verdict:null,recall:null,pending:null,prior:null,bg:null,work:0,brk:true,idx:0,res:[],wipes:0,saves:0,lapses:0,away:0,idle:0,guard:true,spent:0,chars:0,streak:0,best:0,cw:false,ms:'',chat:{},expl:{},explain:true,voice:false,...prefs()});
 let S=blank();
 let PDF=null, T=null, W=null, qp={}, gradeCtl=null, quitArm=-1e9;
 const D=()=>DEPTH[S.depth];
@@ -53,7 +55,7 @@ function mergeIn(o){
   const n=r=>r?.rounds?.length||0;
   (o.res||[]).forEach((r,k)=>{if(r&&(n(r)>n(S.res[k])||!S.res[k]))S.res[k]=r});
   for(const k in o.chat||{})if((o.chat[k]?.length||0)>(S.chat[k]?.length||0))S.chat[k]=o.chat[k];
-  for(const k of ['wipes','lapses','away','idle','spent','chars','best'])S[k]=Math.max(S[k]||0,o[k]||0);
+  for(const k of ['wipes','saves','lapses','away','idle','spent','chars','best'])S[k]=Math.max(S[k]||0,o[k]||0);
   if(!pendingOf(S))S.pending=pendingOf(o)?o.pending:null;
 }
 function save(){

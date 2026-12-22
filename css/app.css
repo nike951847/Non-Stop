@@ -97,7 +97,8 @@ summary::before{content:'';flex:none;margin-right:var(--s-2);border:5px solid tr
 .answer:focus-visible{outline:none}
 .answer.flash{animation:wipe 600ms ease-out}
 @keyframes wipe{from{background:color-mix(in oklab,var(--bg),var(--brand) 18%)}to{background:var(--bg)}}
-.wstate{margin:var(--s-2) 0 0;font-size:var(--t-sm);color:var(--mute);min-height:1.6em}
+.wline{margin:var(--s-2) 0 0;font-size:var(--t-sm);min-height:1.6em}
+.wstate{color:var(--mute)}
 .wstate.ink{color:var(--ink)}
 .wstate.hot{color:var(--red-text);font-weight:700}
 .meters{display:grid;grid-template-columns:4em minmax(0,1fr);gap:var(--s-2) var(--s-3);align-items:center;margin-top:var(--s-3)}
@@ -368,7 +369,7 @@ a.btn{display:inline-flex;align-items:center;min-height:var(--tap);border:1px so
   .wbox .actions button{grid-row:1;padding:var(--s-1) var(--s-3)}
   .wgrid #srct{display:block;grid-column:2}
   .wbox #sub{grid-column:3}
-  .wbox .wstate{grid-row:2;margin:var(--s-1) 0}
+  .wbox .wline{grid-row:2;margin:var(--s-1) 0}
   .wbox .answer{grid-row:3}
   .wbox .actions .small{grid-row:4;grid-column:1/-1;margin-top:var(--s-2)}
   /* keeps its width while folded: page crops are drawn to fit it */

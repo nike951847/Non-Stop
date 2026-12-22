@@ -32,7 +32,7 @@ function renderSetup(){
   if(last&&!last.sid){last.sid=newId();keepNotes(last);try{localStorage.setItem(LAST,JSON.stringify(last))}catch{}}   // summary from before records existed
   $('#main').innerHTML=`<div class="wrap narrow">
   <h1>讀一段,講一段</h1>
-  <p class="lede">每段先讀 ${READ} 秒,再看著原文、用自己的話回答 Claude 的問題;看不懂可以隨時問 Claude。打字不能停,停 ${GRACE} 秒文字就清空(語音模式 ${VGRACE} 秒)。只能往前,不能跳段。</p>
+  <p class="lede">每段先讀 ${READ} 秒,再看著原文、用自己的話回答 Claude 的問題;看不懂可以隨時問 Claude。開始寫就不能停,停 ${GRACE} 秒文字就清空(語音模式 ${VGRACE} 秒),馬上再打 ${BACK_N} 個字才會回來。只能往前,不能跳段。</p>
   ${saved?`<div class="file"><b>上次讀到:${esc(saved.title||'未命名')}・第 ${saved.idx+1}/${saved.chunks.length} 段</b>${saved.file?.kind==='pdf'?`<button id="resume" class="go">繼續</button><button id="repdf">重新選 PDF 繼續</button><input id="fi2" type="file" accept=".pdf,application/pdf" hidden>`:'<button id="resume" class="go">繼續</button>'}<button id="drop" class="ghost">捨棄</button></div>`:''}
   <div id="rvbox"></div>
   <div class="seg" role="radiogroup" aria-label="閱讀深度">${Object.entries(DEPTH).map(([k,d])=>`<button role="radio" data-k="${k}" aria-checked="${S.depth===k}">${d.name}</button>`).join('')}</div>

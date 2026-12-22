@@ -12,7 +12,7 @@ async function start(){
   qStarted();
   if(!S.title&&S.chunks[0].md)S.title=mdTitle(S.text);
   if(!S.title)S.title=(S.text.trim().split('\n')[0]||'').slice(0,30);
-  S.verdict=null;S.recall=null;S.pending=null;S.work=0;S.idx=0;S.res=[];S.wipes=0;S.lapses=0;S.away=0;S.idle=0;S.spent=0;S.chars=0;S.streak=0;S.best=0;S.cw=false;S.ms='';S.chat={};S.expl={};qp={};ep={};
+  S.verdict=null;S.recall=null;S.pending=null;S.work=0;S.idx=0;S.res=[];S.wipes=0;S.saves=0;S.lapses=0;S.away=0;S.idle=0;S.spent=0;S.chars=0;S.streak=0;S.best=0;S.cw=false;S.ms='';S.chat={};S.expl={};qp={};ep={};
   if(!S.file){S.blocks=null;S.layout=null}
   if(S.bg?.key!==bgKey()){S.bg=null;bgP=null}
   ensureExpl(0);ensureQuestion(0).catch(()=>{}).then(()=>ensureBg());
@@ -146,9 +146,18 @@ function goWrite(){
 // runs a writeBox: idle heat, wipes, timers. el is the .write screen that heats up.
 function bindWriteBox(el,{q,dur,cb=null,early=dur/2}){
   const ta=$('#ans');
-  W={t0:now(),dur,last:now()+3000,q,cb,early,el,typed:false,wiped:false,st:''};
+  W={t0:now(),dur,last:now(),q,cb,early,el,lost:null,gone:false,late:false,back:0,st:''};
   const bump=()=>{if(W)W.last=now()};
-  ta.addEventListener('input',()=>{if(W){W.typed=W.typed||!!ta.value.trim();W.wiped=false}});
+  // after a wipe the text comes back once enough new text is there; never while an input method is still composing
+  const typed=e=>{
+    if(!W)return;
+    if(ta.value.trim())W.gone=W.late=false;
+    if(!W.lost)return;
+    const left=BACK_N-ta.value.replace(/\s/g,'').length,el=$('#wn');
+    if(el)el.textContent=left>0?`還差 ${left} 個字`:'';
+    if(left<=0&&!e.isComposing)rescue(ta);
+  };
+  ta.addEventListener('input',typed);ta.addEventListener('compositionend',()=>typed({isComposing:false}));
   ['input','keydown','compositionstart','compositionupdate','compositionend'].forEach(ev=>ta.addEventListener(ev,bump));
   ta.addEventListener('paste',e=>{e.preventDefault();toast('不能貼上,請用自己的話打。')});
   const ph=()=>{ta.placeholder=S.voice?'語音模式:用系統聽寫說出來。Mac 連按兩下 fn,Windows 按 Win+H,手機按鍵盤上的麥克風。語言設成中文(台灣)。':'直接開始打,不要停。可以看原文,但要用自己的話。'};ph();
@@ -163,8 +172,16 @@ function bindWriteBox(el,{q,dur,cb=null,early=dur/2}){
   T={kind:'write'};
   ta.focus();
 }
+// puts the wiped text back in front of what was typed since
+function rescue(ta){
+  const l=W.lost;W.lost=null;W.back=now();
+  ta.value=l.text+(/[\w,.;:]$/.test(l.text)&&/^\w/.test(ta.value)?' ':'')+ta.value;
+  ta.setSelectionRange(ta.value.length,ta.value.length);ta.scrollTop=ta.scrollHeight;
+  S.saves++;S.streak=l.streak;S.cw=l.cw;
+}
 function submit(){
   if(!W)return;
+  if(W.lost)rescue($('#ans'));   // time ran out before it could be earned back
   const a=$('#ans').value.trim();S.spent+=Math.min(now()-W.t0,W.dur);const q=W.q,cb=W.cb;W=null;T=null;
   S.chars=(S.chars||0)+a.replace(/\s/g,'').length;
   if(cb)return cb(a);

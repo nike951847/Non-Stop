@@ -105,7 +105,12 @@ function notesBrief({avg,focus}){
   }).filter(Boolean).join('\n');
   return `# ${S.title||'閱讀筆記'}(精簡)\n深度:${D().name}・理解 ${avg}・專注 ${focus}${S.recall?.score!=null?'・閉卷回想 '+S.recall.score:''}\n\n`+vd+blocks;
 }
-const focusOf=o=>Math.max(0,100-8*o.wipes-4*o.lapses-6*o.away-IDLE_COST*(o.idle||0));
+/* focus: what was lost per answer, not in all, so a long reading with follow-ups is not worth less than a short one.
+   Up to FOCUS_N answers every slip costs its full price; after that the same rate of slips gives the same score. */
+const FOCUS_N=5;
+const answersIn=o=>o.res.reduce((s,r)=>s+(r?.rounds?.length||0),0)+(o.recall?.a?1:0);
+const focusLoss=o=>Math.min(100,Math.round((8*o.wipes-4*(o.saves||0)+4*o.lapses+6*o.away+IDLE_COST*(o.idle||0))*Math.min(1,FOCUS_N/Math.max(1,answersIn(o)))));
+const focusOf=o=>100-focusLoss(o);
 // starting over replaces the reading in progress, so ask first when there is one
 function restart(b,fn){loadSaved()?confirmTap(b,'會捨棄讀到一半的那份,再按一次',fn):b.onclick=fn}
 function goDone(){
@@ -117,7 +122,8 @@ function goDone(){
   const skips=S.res.filter(r=>r?.skip).length;
   const avg=sc.length?Math.round(sc.reduce((a,b)=>a+b,0)/sc.length):0;
   const focus=focusOf(S);
-  const loss=[['被清空',S.wipes,8],['停筆沒字',S.lapses,4],['切走視窗',S.away,6],['掛機',S.idle||0,IDLE_COST]].filter(x=>x[1]>0);   // only what actually cost points
+  const loss=[['被清空',S.wipes,S.saves?`(寫回來 ${S.saves} 次)`:''],['太久沒動筆',S.lapses],['切走視窗',S.away],['掛機',S.idle||0]].filter(x=>x[1]>0);   // only what actually cost points
+  const nAns=answersIn(S);
   const gaps=reviewList(),best=bestOne();
   const open=nextOpen(S);
   const n=S.chunks.length,done=S.res.filter(r=>r?.rounds?.length||r?.skip).length;
@@ -128,7 +134,7 @@ function goDone(){
    <h1>${sc.length<S.chunks.length-skips?`讀了 ${sc.length} / ${S.chunks.length-skips} 段`:'整份讀完了'}</h1>
    <section class="hero">${ui.track(n,done,0)}
     <dl class="big">${sc.length?st('理解分數',avg):''}${st('專注度',focus)}${S.recall?.score!=null?st('閉卷回想',S.recall.score):''}</dl>
-    ${loss.length?`<p class="small loss">專注度扣分:${loss.map(([l,c,m])=>`${l} ${c} 次 −${c*m}`).join('、')}</p>`:''}
+    ${loss.length?`<p class="small loss">專注度 −${100-focus}:${loss.map(([l,c,x])=>`${l} ${c} 次${x||''}`).join('、')}。${nAns>FOCUS_N?`你答了 ${nAns} 次,所以每次失誤扣得比較少。`:''}</p>`:''}
     <dl class="stats">${st('完成',`${done} / ${n} 段`)}${st('寫了',`${nf(S.chars)} 字`)}${st('用時',`${Math.max(1,Math.round(S.spent/60000))} 分鐘`)}${st('最長連續',`${S.best||0} 段`)}</dl>
    </section>
    ${S.chunks.some(c=>c.stage)?`<section class="verdict"><h2>篩選卡</h2><p class="small">讀完骨架,這篇值得精讀嗎?寫下理由(不計時)。</p>

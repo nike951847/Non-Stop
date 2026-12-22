@@ -30,7 +30,7 @@ const ui={
   // on phones the CSS moves the timers and buttons above the text so the keyboard does not cover them
   writeBox:({label,hint,src=false})=>`<div class="wbox">
     <textarea id="ans" class="answer" spellcheck="false" aria-label="${label}"></textarea>
-    <p class="wstate" id="ws" aria-live="polite"></p>
+    <p class="wline"><span class="wstate" id="ws" aria-live="polite"></span> <b class="num" id="wn" aria-hidden="true"></b></p>
     <div class="meters">
      <span class="num" id="tl"></span><div class="bar time-bar"><i id="tm"></i></div>
      <span class="mlab">停筆</span><div class="bar"><i class="idle-bar"></i></div>
