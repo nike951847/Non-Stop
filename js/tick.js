@@ -1,6 +1,23 @@
 /* Non-stop · ticking */
 /* ---------- ticking ---------- */
 let lastTick=now();
+/* idle guard on the feedback screen: with no sign of life a line slowly grows over the action bar; when it is full, focus drops.
+   Any scroll, key, touch or mouse move clears it. At most IDLE_MAX times per screen, so one long absence does not eat the whole score. */
+const IDLE_COST=4, IDLE_MAX=3;
+// time allowed without moving: enough to read what is on the screen, 30 to 60 seconds
+const idleLimit=els=>clamp(15+[...els].reduce((s,e)=>s+e.textContent.length,0)/8,30,60)*1000;
+const IDLE_MSG={'':'',ask:'還在看嗎?動一下就好。',near:'再不動會扣專注度。',hit:`太久沒動,專注度 −${IDLE_COST}。`};
+const alive=e=>{if(T?.kind==='fb'&&!(e.type==='pointermove'&&!e.movementX&&!e.movementY))T.last=now()};
+['pointermove','pointerdown','keydown','wheel','touchmove','input','scroll'].forEach(ev=>document.addEventListener(ev,alive,{passive:true,capture:true}));
+function idleTick(t){
+  if(S.phase!=='fb')return;
+  if(chatCtl||apCtl)T.last=t;   // waiting for Claude is not idling
+  const r=(t-T.last)/T.lim,full=T.n>=IDLE_MAX;
+  $('#il')?.style.setProperty('--p',(full?0:clamp((r-.4)/.6,0,1)).toFixed(4));
+  if(r>=1&&!full){T.n++;S.idle=(S.idle||0)+1;T.last=t;T.hit=t;save()}
+  const st=T.hit&&(t-T.hit<4000||T.n>=IDLE_MAX&&T.last<=T.hit)?'hit':T.n>=IDLE_MAX?'':r>=.8?'near':r>=.4?'ask':'';
+  if(st!==T.st){T.st=st;const m=$('#im');if(m){m.textContent=IDLE_MSG[st];m.classList.toggle('hot',st==='near'||st==='hit')}}
+}
 const setP=(el,v)=>el?.style.setProperty('--p',clamp(v,0,1).toFixed(4));
 // status line under the answer box; only rewritten when the state changes so screen readers hear it once
 const WSTATE={start:['開始打字。停太久,文字會被清空。',''],ok:['不用寫得完美,繼續寫。',''],slow:['停太久了,繼續寫。','ink'],near:['快要清空了!','hot'],wiped:['清空了,從頭再寫。','hot']};
@@ -16,6 +33,7 @@ function tick(){
     if(rem<=0){if(T.kind==='break'){T=null;goWarm()}else $('#wgo').click()}
     return;
   }
+  if(T.kind==='fb'){idleTick(t);return}
   if(T.kind==='read'){
     if(T.paused)return;
     const rem=Math.max(0,T.dur-(t-T.t0));

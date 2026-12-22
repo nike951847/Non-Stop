@@ -240,6 +240,9 @@ main{flex:1;overflow:auto;position:relative}
 
 /* feedback and recall feedback: one column */
 .fbp .actbar{margin-top:var(--s-4)}
+/* idle guard: grows along the top edge of the action bar */
+.idle-line{--p:0;position:absolute;left:0;top:-2px;height:3px;width:calc(var(--p) * 100%);background:linear-gradient(90deg,var(--heat-mid),var(--brand))}
+.idle-msg.hot{color:var(--red-text);font-weight:700}
 
 /* break */
 .ms-line{font-weight:700;margin-bottom:var(--s-2)}
