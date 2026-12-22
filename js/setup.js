@@ -29,11 +29,12 @@ let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on
 function renderSetup(){
   S.phase='setup';viewing=false;pips();
   const saved=loadSaved(),last=loadLast();
+  if(last&&!last.sid){last.sid=newId();logReading(last);try{localStorage.setItem(LAST,JSON.stringify(last))}catch{}}   // summary from before records existed
   $('#main').innerHTML=`<div class="wrap narrow">
   <h1>讀一段,講一段</h1>
   <p class="lede">每段先讀 ${READ} 秒,再看著原文、用自己的話回答 Claude 的問題;看不懂可以隨時問 Claude。打字不能停,停 ${GRACE} 秒文字就清空(語音模式 ${VGRACE} 秒)。只能往前,不能跳段。</p>
   ${saved?`<div class="file"><b>上次讀到:${esc(saved.title||'未命名')}・第 ${saved.idx+1}/${saved.chunks.length} 段</b>${saved.file?.kind==='pdf'?`<button id="resume" class="go">繼續</button><button id="repdf">重新選 PDF 繼續</button><input id="fi2" type="file" accept=".pdf,application/pdf" hidden>`:'<button id="resume" class="go">繼續</button>'}<button id="drop" class="ghost">捨棄</button></div>`:''}
-  ${last?`<div class="file"><b>上次的總結:${esc(last.title||'未命名')}</b><button id="olast">打開總結</button><button id="dlast" class="ghost">刪除</button></div>`:''}
+  ${last?`<div class="file"><b>上次的總結:${esc(last.title||'未命名')}</b>${nextOpen(last)>=0?`<button id="olon">從第 ${nextOpen(last)+1} 段繼續</button>`:''}<button id="olast">打開總結</button><button id="dlast" class="ghost">刪除</button></div>`:''}
   ${S.file?`<div class="file"><b>${esc(S.file.name)}</b><span class="small">${esc(S.file.info)}</span><button id="rmfile" class="ghost">移除</button></div>`
    :`<textarea id="src" spellcheck="false" placeholder="貼上論文內文,或把 PDF/PPTX 拖進來。段落之間空一行。">${esc(S.text)}</textarea>`}
   <div class="row actions tight"><button id="pick">選 PDF / PPTX / TXT</button>${S.file?'':'<button id="demo" class="ghost">放範例試試</button>'}<span class="small" id="busy"></span><input id="fi" type="file" accept=".pdf,.pptx,.txt,.md,application/pdf" hidden></div>
@@ -45,7 +46,9 @@ function renderSetup(){
   <label class="row chk"><input id="gd0" type="checkbox" ${S.guard?'checked':''}> 看回饋時防掛機:太久沒動靜會提醒,再不動就扣專注度</label>
   <div class="row actions"><button id="start" class="go">開始閱讀</button><span id="est"></span></div>
   <p class="status" id="st"></p>
+  ${logHTML()}
   </div>`;
+  bindLog();
   const on=(id,ev,fn)=>{const el=$(id);if(el)el.addEventListener(ev,fn)};
   on('#src','input',e=>{S.text=e.target.value;S.prior=null;updEst()});
   document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{S.depth=b.dataset.k;document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-checked',x===b));$('#dds').textContent=D().ds;savePrefs();updEst()});
@@ -65,10 +68,11 @@ function renderSetup(){
   on('#resume','click',()=>{Object.assign(S,saved);PDF=null;resume()});
   on('#repdf','click',()=>$('#fi2').click());
   on('#fi2','change',async e=>{const f=e.target.files[0];if(!f)return;
-    try{const doc=await openPdf(f);if(f.name!==saved.file.name)toast('檔名和上次不同,頁面圖可能對不上。');Object.assign(S,saved);PDF=doc;resume()}
+    try{const doc=await openPdf(f);if(f.name!==saved.file.name)toast('檔名和上次不同,頁面圖可能對不上。');Object.assign(S,saved);S.file.key=pdfKey(f);PDF=doc;resume()}
     catch(err){console.error(err);toast('讀取檔案失敗:'+(err.message||err));busy('')}});
   if(saved)confirmTap($('#drop'),'再按一次捨棄',()=>{try{localStorage.removeItem(KEY)}catch{};renderSetup()});
   if(last){
+    if($('#olon'))restart($('#olon'),()=>{S=Object.assign(blank(),last);PDF=null;goOn()});
     confirmTap($('#dlast'),'再按一次刪除',()=>{dropLast();renderSetup()});
     on('#olast','click',async()=>{
       viewing=true;S=Object.assign(blank(),last);PDF=null;
@@ -111,8 +115,12 @@ async function loadFile(f){
   }catch(e){console.error(e);toast('讀取檔案失敗:'+(e.message||e));busy('')}
 }
 function idb(){return new Promise((ok,no)=>{const r=indexedDB.open('feynman-read',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
-async function idbPut(v){try{const db=await idb();await new Promise((ok,no)=>{const t=db.transaction('f','readwrite');t.objectStore('f').put(v,'pdf');t.oncomplete=ok;t.onerror=()=>no(t.error)})}catch(e){console.warn(e)}}
-async function idbGet(){try{const db=await idb();return await new Promise((ok,no)=>{const q=db.transaction('f').objectStore('f').get('pdf');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})}catch{return null}}
+// one stored PDF per reading that may still need it: the one in progress, the last summary, and the one just opened
+const pdfKey=f=>`${f.name}|${f.size}`;
+async function idbPut(v){try{const db=await idb();await new Promise((ok,no)=>{const t=db.transaction('f','readwrite');const st=t.objectStore('f'),key=pdfKey(v);st.put(v,key);
+  const keep=new Set([key,...[loadSaved(),loadLast()].filter(o=>o?.file?.kind==='pdf').map(o=>o.file.key||'pdf')]);
+  const ks=st.getAllKeys();ks.onsuccess=()=>ks.result.forEach(k=>{if(!keep.has(k))st.delete(k)});t.oncomplete=ok;t.onerror=()=>no(t.error)})}catch(e){console.warn(e)}}
+async function idbGet(key='pdf'){try{const db=await idb();return await new Promise((ok,no)=>{const q=db.transaction('f').objectStore('f').get(key);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})}catch{return null}}
 async function openPdfData(buf){
   busy('載入 PDF 解析器…');
   await loadScript(PDFW);await loadScript(PDFJS);
@@ -126,7 +134,7 @@ async function openPdf(f){
 }
 async function restorePdf(){
   if(PDF||S.file?.kind!=='pdf')return true;
-  const r=await idbGet();
+  const r=await idbGet(S.file.key);
   if(!r||r.name!==S.file.name)return false;
   try{PDF=await openPdfData(r.buf.slice(0));return true}catch(e){console.error(e);return false}
 }
@@ -153,7 +161,7 @@ async function loadPdf(f){
       else if(r.blocks.length&&u>=u0*.5){S.blocks=r.blocks;S.layout=r.lay}
     }catch(e){console.error(e)}
   }
-  S.file={name:f.name,kind:'pdf',info:`${doc.numPages} 頁・${S.dense?'版面複雜:整頁顯示,依深度把幾頁合成一段':S.perPage?'簡報:依深度把幾頁合成一段・附原頁面圖':S.layout?'論文:依字數分段・顯示對應的原文區塊,已去掉頁首頁尾、行號和註腳':'論文:依字數分段・附原頁面圖'}${noText?'・沒有文字,全靠看圖':''}`};
+  S.file={name:f.name,key:pdfKey(f),kind:'pdf',info:`${doc.numPages} 頁・${S.dense?'版面複雜:整頁顯示,依深度把幾頁合成一段':S.perPage?'簡報:依深度把幾頁合成一段・附原頁面圖':S.layout?'論文:依字數分段・顯示對應的原文區塊,已去掉頁首頁尾、行號和註腳':'論文:依字數分段・附原頁面圖'}${noText?'・沒有文字,全靠看圖':''}`};
   S.title=(S.layout?.meta?.title||'').slice(0,120)||f.name.replace(/\.pdf$/i,'');
 }
 async function loadPptx(f){

@@ -7,7 +7,7 @@ function errBox(where,e,retry){
   $('#bail').onclick=goDone;
 }
 async function start(){
-  viewing=false;
+  viewing=false;S.sid=newId();
   S.chunks=buildChunks();if(!S.chunks.length)return;
   if(!S.title)S.title=(S.text.trim().split('\n')[0]||'').slice(0,30);
   S.verdict=null;S.recall=null;S.work=0;S.idx=0;S.res=[];S.wipes=0;S.lapses=0;S.away=0;S.idle=0;S.spent=0;S.chars=0;S.streak=0;S.best=0;S.cw=false;S.ms='';S.chat={};S.expl={};qp={};ep={};

@@ -101,12 +101,14 @@ function restart(b,fn){loadSaved()?confirmTap(b,'會捨棄讀到一半的那份,
 function goDone(){
   chatCtl?.abort();stopExpl();
   gradeCtl?.abort();T=null;W=null;
-  S.phase='done';save();pips();
+  if(!S.sid)S.sid=newId();
+  S.phase='done';save();if(!viewing)logReading(S);pips();
   const sc=S.res.map(chunkScore).filter(v=>v!=null);
   const skips=S.res.filter(r=>r?.skip).length;
   const avg=sc.length?Math.round(sc.reduce((a,b)=>a+b,0)/sc.length):0;
   const focus=Math.max(0,100-8*S.wipes-4*S.lapses-6*S.away-IDLE_COST*(S.idle||0));
   const gaps=reviewList();
+  const open=nextOpen(S);
   const n=S.chunks.length,done=S.res.filter(r=>r?.rounds?.length||r?.skip).length;
   const st=(l,v)=>`<div><dt>${l}</dt><dd class="num">${v}</dd></div>`;
   const lookOf=k=>{const r=S.res[k],x=r.rounds[r.rounds.length-1];
@@ -124,7 +126,8 @@ function goDone(){
    <dl class="stats">${st('理解分數',avg)}${st('專注度',focus)}${S.recall?.score!=null?st('閉卷回想',S.recall.score):''}${st('被清空',S.wipes)}${st('切走視窗',S.away)}${S.guard||S.idle?st('掛機',S.idle||0):''}</dl>
    <p class="small">專注度 = 100 − 8×被清空 − 4×停筆沒字 − 6×切走視窗${S.guard||S.idle?` − ${IDLE_COST}×掛機`:''}</p>
    <section class="review"><h2>最該回頭看的地方</h2>${gaps.length?`<ul class="pts">${gaps.map(o=>`<li><b>第 ${o.k+1} 段(${o.v} 分)</b>:${esc(o.g)}</li>`).join('')}</ul>${ui.button('存成檔案',{id:'rvsave'})}<div id="rvo"></div>`:'<p>沒有明顯的缺口。</p>'}</section>
-   ${ui.actions(`${ui.button('複製筆記',{id:'cp'})}${ui.button('複製完整筆記',{id:'cpf',kind:'ghost'})}${ui.button('同一份再讀一次',{id:'again'})}${ui.button('讀新的一份',{id:'new',kind:'go'})}`)}
+   ${open>=0?ui.actions(`${ui.button(`從第 ${open+1} 段繼續`,{id:'goon',kind:'go'})}<span class="small">還有 ${n-done} 段沒讀</span>`):''}
+   ${ui.actions(`${ui.button('複製筆記',{id:'cp'})}${ui.button('複製完整筆記',{id:'cpf',kind:'ghost'})}${ui.button('同一份再讀一次',{id:'again'})}${ui.button('讀新的一份',{id:'new',kind:open<0?'go':''})}`)}
    <div id="cpo"></div>
   </div>`;
   document.querySelectorAll('.look-btn').forEach(b=>b.onclick=()=>{const el=$('#lk'+b.dataset.k),open=el.hidden;el.hidden=!open;b.setAttribute('aria-expanded',open);b.textContent=open?'收起':'回去看'});
@@ -149,6 +152,7 @@ function goDone(){
   };
   $('#cp').onclick=()=>copyMd(notesBrief({avg,focus}),'已複製精簡筆記');
   $('#cpf').onclick=()=>copyMd(notesFull({avg,focus}),'已複製完整筆記');
+  if($('#goon'))restart($('#goon'),goOn);
   restart($('#again'),start);
   $('#new').onclick=()=>{S=blank();PDF=null;renderSetup()};   // the summary stays on the start screen
 }

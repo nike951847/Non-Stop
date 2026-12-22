@@ -14,7 +14,7 @@ document.addEventListener('keydown',e=>{
 });
 $('#quit').onclick=()=>{
   const b=$('#quit');
-  if(now()-quitArm<3000){b.textContent='提早結束';goDone();return}
+  if(now()-quitArm<3000){quitArm=-1e9;b.textContent='提早結束';goDone();return}
   quitArm=now();b.textContent='再按一次確認';setTimeout(()=>{b.textContent='提早結束'},3000);
 };
 

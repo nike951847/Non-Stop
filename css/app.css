@@ -220,6 +220,14 @@ main{flex:1;overflow:auto;position:relative}
 .status{margin-top:var(--s-4);font-size:var(--t-sm);color:var(--mute)}
 .status.bad{color:var(--red-text);font-weight:700}
 
+/* what has been read */
+.log{margin-top:var(--s-7)}
+.log details{border-top:1px solid var(--line)}
+.log summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:0 var(--s-4);align-items:baseline;padding:var(--s-3) 0;min-height:var(--tap)}
+.log .lt{font-weight:700;flex:1 1 240px;overflow-wrap:anywhere}
+.log .pts{padding-left:2em;margin:0}
+.log .actions{margin-bottom:var(--s-4)}
+
 /* reading: sticky countdown bar */
 .rbar{position:sticky;top:4px;z-index:var(--z-bar);background:var(--bg);display:flex;flex-wrap:nowrap;align-items:center;gap:var(--s-3) var(--s-4);padding:var(--s-3) 0;margin:calc(-1 * var(--s-3)) 0 var(--s-4);border-bottom:1px solid var(--line)}
 .rbar .num{font-size:var(--t-xl);line-height:1;min-width:1.6em}
