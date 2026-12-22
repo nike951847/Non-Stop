@@ -44,6 +44,7 @@ function fillSrc(c){
   if(cropMode(c))renderCrops(c);else if(two)renderPages(c.pages);
 }
 function goRead(sec){
+  placed=-1;   // a new chunk opens at its own place on the page
   S.phase='read';save();pips();
   const c=S.chunks[S.idx],two=!!(PDF&&c.pages?.length);
   // slides: big page, narrow side column. Plain text: one column, so everything shares the same edges
@@ -86,7 +87,7 @@ function nextChunk(){const ms=tally();if(ms&&!(S.idx+1<S.chunks.length&&S.brk&&(
   if(S.idx+1>=S.chunks.length){canRecall()?goRecall():goDone()}else if(S.brk&&(S.work||0)>=BREAK_AFTER)goBreak();else{S.idx++;goRead(readSec(S.idx))}}
 async function renderPages(pages){
   const box=$('#pg');if(!box||!PDF)return;
-  for(const p of pages.slice(0,4)){if(!box.isConnected)return;try{await zoomPage(box,p)}catch(e){console.error(e)}}
+  for(const p of pages.slice(0,4)){if(!box.isConnected)return;try{await zoomPage(box,p,S.idx)}catch(e){console.error(e)}}
 }
 async function endRead(){
   if(!T||T.kind!=='read')return;
