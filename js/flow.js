@@ -1,7 +1,7 @@
 /* Non-stop · reading, writing, grading and feedback */
 /* ---------- flow ---------- */
-function errBox(where,e,retry){
-  where.innerHTML=`<div class="err"><p id="em"></p><div class="row">${DEAD.includes(e?.code)?'':'<button id="retry" class="go">重試</button>'}<button id="bail" class="ghost">結束並看分數</button></div></div>`;
+function errBox(where,e,retry,kept=false){
+  where.innerHTML=`<div class="err"><p id="em"></p>${kept?'<p class="small">你的回答已經存好,晚點回來會直接接著批改。</p>':''}<div class="row">${DEAD.includes(e?.code)?'':'<button id="retry" class="go">重試</button>'}<button id="bail" class="ghost">結束並看分數</button></div></div>`;
   $('#em').textContent=errText(e);
   const r=$('#retry');if(r)r.onclick=retry;
   $('#bail').onclick=goDone;
@@ -12,22 +12,32 @@ async function start(){
   qStarted();
   if(!S.title&&S.chunks[0].md)S.title=mdTitle(S.text);
   if(!S.title)S.title=(S.text.trim().split('\n')[0]||'').slice(0,30);
-  S.verdict=null;S.recall=null;S.work=0;S.idx=0;S.res=[];S.wipes=0;S.lapses=0;S.away=0;S.idle=0;S.spent=0;S.chars=0;S.streak=0;S.best=0;S.cw=false;S.ms='';S.chat={};S.expl={};qp={};ep={};
+  S.verdict=null;S.recall=null;S.pending=null;S.work=0;S.idx=0;S.res=[];S.wipes=0;S.lapses=0;S.away=0;S.idle=0;S.spent=0;S.chars=0;S.streak=0;S.best=0;S.cw=false;S.ms='';S.chat={};S.expl={};qp={};ep={};
   if(!S.file){S.blocks=null;S.layout=null}
   if(S.bg?.key!==bgKey()){S.bg=null;bgP=null}
   ensureExpl(0);ensureQuestion(0).catch(()=>{}).then(()=>ensureBg());
   goRead(readSec(0));
 }
 async function resume(){
+  if(!S.sid)S.sid=newId();
+  seen=readKey(SAVER)?.n||0;
   qp={};ep={};bgP=null;if(S.bg&&!S.bg.text)S.bg=null;
   aiReady.then(()=>ensureBg());
   if(S.file?.kind==='pdf'&&!PDF){
     $('#main').innerHTML=`<div class="wrap narrow">${ui.wait('載入上次的 PDF…')}</div>`;
     if(!(await restorePdf()))toast('這個瀏覽器裡找不到上次的 PDF,頁面圖會缺。回首頁可以重新選擇同一份 PDF。');
   }
+  const pd=pendingOf(S);
+  if(pd&&S.res[pd.k]?.q){   // handed in before, not graded yet
+    S.idx=pd.k;S.phase='grade';pips();
+    $('#main').innerHTML=`<div class="wrap">${ui.wait('連線 Claude,接著批改你的回答…')}</div>`;
+    await aiReady;
+    if(S.phase==='grade'&&S.pending===pd)goGrade(pd.q,pd.a,!!pd.voice,pd.raw);
+    return;
+  }
   if(S.phase==='break'||S.phase==='warm')goWarm();
   else if(S.phase==='rfb'&&S.recall?.score!=null)goRecallFb();
-  else if(S.phase==='rgrade'&&S.recall)goRecallGrade(S.recall.a||'',!!S.recall.voice,S.recall.raw??S.recall.a??'');
+  else if(S.phase==='rgrade'&&S.recall)goRecallGrade(S.recall.a||'',!!S.recall.voice,S.recall.raw);
   else if(FIN.includes(S.phase)){S.recall=null;goRecall()}
   else if(S.res[S.idx]?.rounds?.length)goFb();else goRead(readSec(S.idx));
 }
@@ -90,6 +100,8 @@ function tally(){
   return m?`${m[1]}。你已經寫了 ${nf(S.chars)} 字。`:'';
 }
 function nextChunk(){const ms=tally();if(ms&&!(S.idx+1<S.chunks.length&&S.brk&&(S.work||0)>=BREAK_AFTER))milestone(ms);else S.ms=ms;
+  // chunks another tab has already answered are passed over
+  while(S.idx+1<S.chunks.length&&S.res[S.idx+1]?.rounds?.length)S.idx++;
   if(S.idx+1>=S.chunks.length){canRecall()?goRecall():goDone()}else if(S.brk&&(S.work||0)>=BREAK_AFTER)goBreak();else{S.idx++;goRead(readSec(S.idx))}}
 async function renderPages(pages){
   const box=$('#pg');if(!box||!PDF)return;
@@ -111,6 +123,7 @@ async function endRead(){
 }
 function goWrite(){
   const r=S.res[S.idx],k=r.rounds.length,d=D(),c=S.chunks[S.idx];
+  if(k&&!r.rounds[k-1].follow_up)return goFb();   // answered in another tab meanwhile
   const q=k===0?r.q:r.rounds[k-1].follow_up;
   const dur=(k===0?d.write:d.fuWrite)*1000,early=k===0?d.early:d.fuEarly;
   S.phase='write';pips();
@@ -160,6 +173,8 @@ function submit(){
 async function goGrade(q,a,voice,raw){
   S.phase='grade';pips();
   const i=S.idx,r=S.res[i],left=D().fu-r.rounds.length;
+  // stored before Claude is asked: a usage limit or a closed page must not cost the answer
+  if(a){S.pending={k:i,n:r.rounds.length,q,a,...(voice?{voice:true}:{}),...(raw!=null?{raw}:{})};save()}
   $('#main').innerHTML=`<div class="wrap">${ui.wait('批改中…','gl')}
    <p class="q" id="gq"></p><div class="ans" id="ga"></div><div class="score num" id="gs" hidden></div><p class="fbx" id="gg"></p><p class="fbx" id="gf"></p><div id="eb"></div></div>`;
   $('#gq').textContent=q;$('#ga').textContent=a||'(空白)';math($('#gq'));math($('#ga'));
@@ -182,10 +197,10 @@ async function goGrade(q,a,voice,raw){
     let fa=a;
     if(voice&&g.fixed){const t=(await toTW(g.fixed.trim()));if(!live())return;if(t&&t.length<=a.length*1.6+40&&t.length>=a.length*.5)fa=t}
     delete g.fixed;
-    r.rounds.push({q,a:fa,...(voice?{voice:true,raw}:{}),...g});save();goFb();
+    S.res[i].rounds.push({q,a:fa,...(voice?{voice:true,raw}:{}),...g});S.pending=null;save();goFb();
   }catch(e){
     if(e?.code==='cancelled'||!live())return;
-    noteDead(e);$('#gl').textContent='批改失敗';errBox($('#eb'),e,()=>goGrade(q,a,voice,raw));
+    noteDead(e);$('#gl').textContent='批改失敗';errBox($('#eb'),e,()=>goGrade(q,a,voice,raw),!!a&&!storeBad.main);
   }finally{clearInterval(iv);gradeCtl=null}
 }
 function goFb(){

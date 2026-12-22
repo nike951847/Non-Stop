@@ -18,8 +18,12 @@ $('#quit').onclick=()=>{
   quitArm=now();b.textContent='再按一次確認';setTimeout(()=>{b.textContent='提早結束'},3000);
 };
 
+document.addEventListener('visibilitychange',catchUp);
+window.addEventListener('focus',catchUp);
+
 /* ---------- boot ---------- */
 qLoad().then(qProbe);
+logMove().catch(e=>console.warn(e)).then(logLoad);
 function boot(data){
   if(data?.chunks?.length&&['read','write','grade','fb','prep','recall','rgrade','rfb','break','warm'].includes(data.phase)){Object.assign(S,data);resume();return}
   renderSetup();

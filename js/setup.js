@@ -29,7 +29,7 @@ let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on
 function renderSetup(){
   S.phase='setup';viewing=false;pips();
   const saved=loadSaved(),last=loadLast();
-  if(last&&!last.sid){last.sid=newId();logReading(last);try{localStorage.setItem(LAST,JSON.stringify(last))}catch{}}   // summary from before records existed
+  if(last&&!last.sid){last.sid=newId();keepNotes(last);try{localStorage.setItem(LAST,JSON.stringify(last))}catch{}}   // summary from before records existed
   $('#main').innerHTML=`<div class="wrap narrow">
   <h1>讀一段,講一段</h1>
   <p class="lede">每段先讀 ${READ} 秒,再看著原文、用自己的話回答 Claude 的問題;看不懂可以隨時問 Claude。打字不能停,停 ${GRACE} 秒文字就清空(語音模式 ${VGRACE} 秒)。只能往前,不能跳段。</p>
@@ -37,7 +37,7 @@ function renderSetup(){
   <div class="seg" role="radiogroup" aria-label="閱讀深度">${Object.entries(DEPTH).map(([k,d])=>`<button role="radio" data-k="${k}" aria-checked="${S.depth===k}">${d.name}</button>`).join('')}</div>
   <p class="small" id="dds">${D().ds}</p>
   <div id="queue"></div>
-  ${last?`<div class="file"><b>上次的總結:${esc(last.title||'未命名')}</b>${nextOpen(last)>=0?`<button id="olon">從第 ${nextOpen(last)+1} 段繼續</button>`:''}<button id="olast">打開總結</button><button id="dlast" class="ghost">刪除</button></div>`:''}
+  ${last?`<div class="file"><b>上次的總結:${esc(last.title||'未命名')}</b>${nextOpen(last)>=0?`<button id="olon">${goOnText(last)}</button>`:''}<button id="olast">打開總結</button><button id="dlast" class="ghost">刪除</button></div>`:''}
   ${S.file?`<div class="file"><b>${esc(S.file.name)}</b><span class="small">${esc(S.file.info)}</span><button id="rmfile" class="ghost">移除</button></div>`
    :`<textarea id="src" spellcheck="false" placeholder="貼上文章、網頁內容、Markdown 或 HTML,也可以把檔案拖進來。">${esc(S.text)}</textarea><p class="small hint" id="uh" aria-live="polite" hidden></p>`}
   <div class="row actions tight"><button id="pick">選檔案</button>${S.file?'':'<button id="demo" class="ghost">放範例試試</button>'}<span class="small" id="busy">${FILE_KINDS}</span><input id="fi" type="file" multiple accept=".pdf,.pptx,.txt,.md,.markdown,.html,.htm,application/pdf" hidden></div>
@@ -47,9 +47,9 @@ function renderSetup(){
   <label class="row chk nowrap"><input id="gd0" type="checkbox" ${S.guard?'checked':''}> 看回饋時防掛機:太久沒動靜會提醒,再不動就扣專注度</label>
   <div class="row actions"><button id="start" class="go">開始閱讀</button><button id="keep">存到待讀</button><span id="est"></span></div>
   <p class="status" id="st"></p>
-  ${logHTML()}
+  <div id="logbox"></div>
   </div>`;
-  bindLog();showQueue();idbClean();
+  showLog();logLoad();showQueue();idbClean();
   const on=(id,ev,fn)=>{const el=$(id);if(el)el.addEventListener(ev,fn)};
   on('#src','input',e=>{S.text=e.target.value;S.prior=null;if(!S.text.trim()){S.title='';S.md=false;if(QL.find(x=>x.id===qid)?.kind!=='url')qid=null}updEst()});
   on('#src','paste',e=>takeClip(e,e.clipboardData));
@@ -68,13 +68,13 @@ function renderSetup(){
   m.ondrop=e=>{e.preventDefault();$('#src')?.classList.remove('over');const fs=e.dataTransfer.files;if(S.phase!=='setup')return;if(fs.length)takeFiles(fs);else if($('#src')){$('#src').focus();if(!takeClip(e,e.dataTransfer))typeIn(e.dataTransfer.getData('text/plain'))}};
   on('#rmfile','click',()=>{qid=null;S.prior=null;S.file=null;S.blocks=null;S.layout=null;PDF=null;renderSetup()});
   restart($('#start'),start);
-  on('#resume','click',()=>{Object.assign(S,saved);PDF=null;resume()});
+  on('#resume','click',()=>{const o=loadSaved();if(!o){renderSetup();return}Object.assign(S,o);PDF=null;resume()});   // read again: another tab may have gone on since
   on('#repdf','click',()=>$('#fi2').click());
   on('#fi2','change',async e=>{const f=e.target.files[0];if(!f)return;
     try{const doc=await openPdf(f);if(f.name!==saved.file.name)toast('檔名和上次不同,頁面圖可能對不上。');Object.assign(S,saved);S.file.key=pdfKey(f);PDF=doc;resume()}
     catch(err){console.error(err);toast('讀取檔案失敗:'+(err.message||err));busy('');idbClean()}
     finally{pdfOpening=null}});
-  if(saved)confirmTap($('#drop'),'再按一次捨棄',()=>{try{localStorage.removeItem(KEY)}catch{};renderSetup()});
+  if(saved)confirmTap($('#drop'),'再按一次捨棄',()=>{try{localStorage.removeItem(KEY)}catch{};renderSetup();if(answered(saved))toast('已捨棄,寫過的回答留在「讀過的」')});
   if(last){
     if($('#olon'))restart($('#olon'),()=>{S=Object.assign(blank(),last);PDF=null;goOn()});
     confirmTap($('#dlast'),'再按一次刪除',()=>{dropLast();renderSetup()});

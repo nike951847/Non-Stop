@@ -2,7 +2,7 @@
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const now=()=>performance.now();
-const KEY='feynman-read-v1', LAST='feynman-read-last';   // reading in progress; last finished summary
+const KEY='feynman-read-v1', LAST='feynman-read-last', SAVER='feynman-read-head';   // reading in progress; last finished summary; who saved last
 const READ=30, GRACE=8, VGRACE=15;
 const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
 const PDFW='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -24,7 +24,7 @@ const SAMPLE=`多數學生複習時會重讀課本或畫重點,因為讀第二�
 
 不過,難度必須在可以克服的範圍內。如果材料完全沒讀懂,硬要回想只會帶來挫折與錯誤的記憶。所以實務上常搭配回饋:回想之後對照原文,找出遺漏或誤解,再試一次。費曼學習法的流程——讀、用自己的話解釋、找出卡住的地方、回頭補齊——本質上就是「檢索加回饋」的循環。`;
 
-const blank=()=>({phase:'setup',sid:'',depth:'normal',title:'',text:'',md:false,file:null,blocks:null,perPage:false,layout:null,chunks:[],verdict:null,recall:null,prior:null,bg:null,work:0,brk:true,idx:0,res:[],wipes:0,lapses:0,away:0,idle:0,guard:true,spent:0,chars:0,streak:0,best:0,cw:false,ms:'',chat:{},expl:{},explain:true,voice:false,...prefs()});
+const blank=()=>({phase:'setup',sid:'',depth:'normal',title:'',text:'',md:false,file:null,blocks:null,perPage:false,layout:null,chunks:[],verdict:null,recall:null,pending:null,prior:null,bg:null,work:0,brk:true,idx:0,res:[],wipes:0,lapses:0,away:0,idle:0,guard:true,spent:0,chars:0,streak:0,best:0,cw:false,ms:'',chat:{},expl:{},explain:true,voice:false,...prefs()});
 let S=blank();
 let PDF=null, T=null, W=null, qp={}, gradeCtl=null, quitArm=-1e9;
 const D=()=>DEPTH[S.depth];
@@ -34,11 +34,41 @@ function prefs(){try{const o=JSON.parse(localStorage.getItem('feynman-read-prefs
 function savePrefs(){try{localStorage.setItem('feynman-read-prefs',JSON.stringify({depth:S.depth,explain:S.explain,voice:S.voice,brk:S.brk,guard:S.guard}))}catch{}}
 // a finished summary moves to LAST so it can be opened again. viewing = LAST was opened from the start screen, so KEY may hold another reading
 let viewing=false;
-const answered=o=>!!o?.res?.some(r=>r?.rounds?.length);
+// pending: an answer that was handed in but has no grade yet. n = rounds that chunk had then, so a graded one no longer counts
+const pendingOf=o=>{const p=o?.pending;return p&&(o.res?.[p.k]?.rounds?.length||0)===p.n?p:null};
+const answered=o=>!!(o?.res?.some(r=>r?.rounds?.length)||pendingOf(o));
+// explanations can be asked for again, so they go first when the browser is full
+function put(key){
+  for(const v of [()=>S,()=>({...S,expl:{}})])try{localStorage.setItem(key,JSON.stringify(v()));return true}catch{}
+  return false;
+}
+const readKey=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch{return null}};
+/* The same reading can be open in two tabs. SAVER says which tab saved last; a tab that finds a newer save takes over its answers first */
+const TAB=newTab();let seen=0;
+function newTab(){return Math.random().toString(36).slice(2)}
+const behind=()=>{const h=readKey(SAVER);return !!(h&&S.sid&&h.sid===S.sid&&h.tab!==TAB&&h.n!==seen)};
+const stored=sid=>[KEY,LAST].map(readKey).find(o=>o?.sid===sid)||null;
+function mergeIn(o){
+  if(!o)return;
+  const n=r=>r?.rounds?.length||0;
+  (o.res||[]).forEach((r,k)=>{if(r&&(n(r)>n(S.res[k])||!S.res[k]))S.res[k]=r});
+  for(const k in o.chat||{})if((o.chat[k]?.length||0)>(S.chat[k]?.length||0))S.chat[k]=o.chat[k];
+  for(const k of ['wipes','lapses','away','idle','spent','chars','best'])S[k]=Math.max(S[k]||0,o[k]||0);
+  if(!pendingOf(S))S.pending=pendingOf(o)?o.pending:null;
+}
 function save(){
-  const v=JSON.stringify(S);
-  if(S.phase==='done'&&answered(S)){try{localStorage.setItem(LAST,v);if(!viewing)localStorage.removeItem(KEY);return}catch{if(viewing)return}}
-  try{localStorage.setItem(KEY,v)}catch{}
+  if(!viewing&&behind())mergeIn(stored(S.sid));
+  const done=S.phase==='done'&&answered(S);
+  let ok=put(done?LAST:KEY);
+  if(done&&!viewing){
+    const k=readKey(KEY),mine=k&&(k.sid||S.sid)===S.sid;   // never drop another reading
+    if(mine)localStorage.removeItem(KEY);
+    if(!ok&&mine)ok=put(LAST)||put(KEY);
+  }
+  if(viewing)return;
+  try{const n=(readKey(SAVER)?.n||0)+1;localStorage.setItem(SAVER,JSON.stringify({sid:S.sid,tab:TAB,n}));seen=n}catch{}
+  storeWarn('main',!ok);
+  keepNotes(S);
 }
 function loadLast(){
   const get=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch{return null}};

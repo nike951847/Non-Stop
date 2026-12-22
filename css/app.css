@@ -142,6 +142,7 @@ summary::before{content:'';flex:none;margin-right:var(--s-2);border:5px solid tr
 .pts{margin:var(--s-2) 0 var(--s-4);padding-left:1.2em}
 .pts li{margin-bottom:var(--s-1)}
 h2.sec{margin-top:var(--s-5);font-size:var(--t-base)}
+.err .small{color:var(--ink)}
 .err{background:var(--panel);border-radius:var(--r-2);padding:var(--s-4);margin:var(--s-4) 0}
 .err p{color:var(--red-text)}
 
@@ -228,6 +229,7 @@ header{position:relative;display:flex;align-items:center;gap:var(--s-4);min-heig
 #prog .track{flex:1 1 160px}
 .ptext{display:flex;gap:var(--s-3);margin:0;font-size:var(--t-sm);color:var(--mute);white-space:nowrap}
 .ptext span:empty{display:none}
+#sv{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2) var(--s-4);padding:var(--s-3) max(var(--s-4),3vw);border-bottom:1px solid var(--line);background:var(--panel);font-size:var(--t-sm);font-weight:700}
 #ms{position:absolute;left:0;right:0;top:100%;margin:0;padding:var(--s-1) max(var(--s-4),3vw);font-size:var(--t-sm);color:var(--ink);background:var(--bg);border-bottom:1px solid var(--line);z-index:var(--z-float)}
 #ms:not(.on){display:none}
 #quit{padding:var(--s-1) var(--s-3);font-size:var(--t-sm);white-space:nowrap}
@@ -282,6 +284,11 @@ a.btn{display:inline-flex;align-items:center;min-height:var(--tap);border:1px so
 .log .lt{font-weight:700;flex:1 1 240px;overflow-wrap:anywhere}
 .log .pts{padding-left:2em;margin:0}
 .log .actions{margin-bottom:var(--s-4)}
+.la{padding-left:var(--s-4)}
+.la>section{padding:var(--s-4) 0;border-top:1px solid var(--line)}
+.la>section>h3{font-size:var(--t-lg)}
+.la .fix h3{font-size:var(--t-base)}
+.la .lq{font-weight:700;margin:var(--s-3) 0 var(--s-2)}
 
 /* reading: sticky countdown bar */
 .rbar{position:sticky;top:4px;z-index:var(--z-bar);background:var(--bg);display:flex;flex-wrap:nowrap;align-items:center;gap:var(--s-3) var(--s-4);padding:var(--s-3) 0;margin:calc(-1 * var(--s-3)) 0 var(--s-4);border-bottom:1px solid var(--line)}
