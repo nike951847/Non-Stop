@@ -112,7 +112,7 @@ function goDone(){
   const n=S.chunks.length,done=S.res.filter(r=>r?.rounds?.length||r?.skip).length;
   const st=(l,v)=>`<div><dt>${l}</dt><dd class="num">${v}</dd></div>`;
   const lookOf=k=>{const r=S.res[k],x=r.rounds[r.rounds.length-1];
-    return `<div class="look" id="lk${k}" hidden><p class="text">${esc(S.chunks[k].t||'(這段只有頁面圖)')}</p><p class="small">你的回答</p><div class="ans">${esc(x.a||'(空白)')}</div><p class="fbx">${esc(x.feedback||'')}</p>${x.gap?`<section class="gap"><h3>還缺什麼</h3><p>${esc(x.gap)}</p></section>`:''}</div>`};
+    return `<div class="look" id="lk${k}" hidden>${chunkHTML(S.chunks[k],'(這段只有頁面圖)')}<p class="small">你的回答</p><div class="ans">${esc(x.a||'(空白)')}</div><p class="fbx">${esc(x.feedback||'')}</p>${x.gap?`<section class="gap"><h3>還缺什麼</h3><p>${esc(x.gap)}</p></section>`:''}</div>`};
   $('#main').innerHTML=`<div class="wrap col done">
    <h1>${sc.length<S.chunks.length-skips?`讀了 ${sc.length} / ${S.chunks.length-skips} 段`:'整份讀完了'}</h1>
    <section class="hero">${ui.track(n,done,0)}

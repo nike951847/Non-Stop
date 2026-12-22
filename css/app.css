@@ -73,11 +73,11 @@ button.ghost:hover:not(:disabled){color:var(--ink);border-color:transparent}
 .q small{display:block;font-size:var(--t-sm);font-weight:500;color:var(--mute);margin-bottom:var(--s-1)}
 
 /* reading text */
-p.text{font:var(--t-lg)/var(--lh-read) var(--font-serif);max-width:66ch;white-space:pre-wrap;background:var(--panel);border-radius:var(--r-2);padding:var(--s-5);margin:0}
-p.text.gone{opacity:0}
+.text{font:var(--t-lg)/var(--lh-read) var(--font-serif);max-width:66ch;white-space:pre-wrap;background:var(--panel);border-radius:var(--r-2);padding:var(--s-5);margin:0}
+.text.gone{opacity:0}
 .raw{margin-top:var(--s-3)}
 .raw summary{cursor:pointer;color:var(--mute);min-height:var(--tap);display:flex;align-items:center}
-.raw p.text{font-size:var(--t-base);padding:var(--s-4)}
+.raw .text{font-size:var(--t-base);padding:var(--s-4)}
 
 /* writing box: the heat lives on .write (set by script as --heat and --h) */
 .write{--heat:0;--h:0;min-height:100%;
@@ -220,6 +220,28 @@ main{flex:1;overflow:auto;position:relative}
 .status{margin-top:var(--s-4);font-size:var(--t-sm);color:var(--mute)}
 .status.bad{color:var(--red-text);font-weight:700}
 
+/* Markdown text: same panel and size as plain text */
+.text.md{white-space:normal;overflow-wrap:anywhere}
+.md>:first-child,.md li>:first-child,.md blockquote>:first-child{margin-top:0}
+.md>:last-child,.md blockquote>:last-child{margin-bottom:0}
+.md p,.md ul,.md ol,.md pre,.md blockquote,.mdtable{margin:0 0 var(--s-4)}
+.md h3,.md h4,.md h5,.md h6{font-family:var(--font-sans);font-size:1em;line-height:1.5;margin:var(--s-5) 0 var(--s-2)}
+.md h3{font-size:1.15em}
+.md ul,.md ol{padding-left:1.6em}
+.md li>ul,.md li>ol{margin:0}
+.md code{font:.85em/1.6 ui-monospace,Menlo,Consolas,monospace}
+.md :not(pre)>code{background:var(--bg);border-radius:var(--r-1);padding:1px var(--s-1)}
+.md pre{background:var(--bg);border-radius:var(--r-1);padding:var(--s-3) var(--s-4);overflow-x:auto;overflow-wrap:normal}
+.md blockquote{color:var(--mute);padding-left:var(--s-4);border-left:1px solid var(--mute)}
+.mdtable{overflow-x:auto;overflow-wrap:normal}
+.mdtable table{border-collapse:collapse;font:var(--t-base)/1.6 var(--font-sans)}
+.mdtable th,.mdtable td{text-align:left;vertical-align:top;padding:var(--s-2) var(--s-4) var(--s-2) 0;border-bottom:1px solid var(--line);max-width:36ch}
+.mdtable th{border-bottom-color:var(--mute)}
+.md a,.hint a{color:inherit;text-underline-offset:3px;overflow-wrap:anywhere}
+.mdimg{color:var(--mute);font-family:var(--font-sans);font-size:.85em}
+.tex.block{display:block;overflow-x:auto}
+.hint{margin:var(--s-2) 0 0}
+
 /* what has been read */
 .log{margin-top:var(--s-7)}
 .log details{border-top:1px solid var(--line)}
@@ -239,7 +261,7 @@ main{flex:1;overflow:auto;position:relative}
 .reader.two.wide{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
 .reader .ask{margin-top:var(--s-5)}
 .reader~.ex,.reader~.ask{max-width:none}
-.col .reader p.text{max-width:none}
+.col .reader .text{max-width:none}
 .wgrid .ex,.reader .ex{margin-top:0}
 .src .pages{margin-top:var(--s-3)}
 
@@ -248,7 +270,7 @@ main{flex:1;overflow:auto;position:relative}
 .wgrid .wq{grid-area:q}
 .wgrid .ww{grid-area:w}
 .wgrid .src{grid-area:s;position:sticky;top:var(--s-5);max-height:calc(100vh - 150px);overflow:auto}
-.wgrid p.text{font-size:var(--t-base);line-height:1.8;padding:var(--s-4)}
+.wgrid .text{font-size:var(--t-base);line-height:1.8;padding:var(--s-4)}
 #srct{display:none}
 #wa{min-height:120px}
 
@@ -277,7 +299,7 @@ main{flex:1;overflow:auto;position:relative}
 .br .bt i{display:block;height:100%;width:calc(var(--p) * 100%);background:var(--ink)}
 .br .look-btn{min-height:36px;padding:var(--s-1) var(--s-2);font-size:var(--t-sm)}
 .look{padding:var(--s-3) 0 var(--s-4) calc(1.6em + var(--s-3))}
-.look p.text{font-size:var(--t-base);padding:var(--s-4)}
+.look .text{font-size:var(--t-base);padding:var(--s-4)}
 .review #rvsave{margin-top:var(--s-3)}
 #rvout{min-height:160px;margin-top:var(--s-3);font-size:var(--t-sm)}
 .verdict{margin:0 0 var(--s-6)}

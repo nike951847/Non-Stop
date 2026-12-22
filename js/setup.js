@@ -36,8 +36,8 @@ function renderSetup(){
   ${saved?`<div class="file"><b>上次讀到:${esc(saved.title||'未命名')}・第 ${saved.idx+1}/${saved.chunks.length} 段</b>${saved.file?.kind==='pdf'?`<button id="resume" class="go">繼續</button><button id="repdf">重新選 PDF 繼續</button><input id="fi2" type="file" accept=".pdf,application/pdf" hidden>`:'<button id="resume" class="go">繼續</button>'}<button id="drop" class="ghost">捨棄</button></div>`:''}
   ${last?`<div class="file"><b>上次的總結:${esc(last.title||'未命名')}</b>${nextOpen(last)>=0?`<button id="olon">從第 ${nextOpen(last)+1} 段繼續</button>`:''}<button id="olast">打開總結</button><button id="dlast" class="ghost">刪除</button></div>`:''}
   ${S.file?`<div class="file"><b>${esc(S.file.name)}</b><span class="small">${esc(S.file.info)}</span><button id="rmfile" class="ghost">移除</button></div>`
-   :`<textarea id="src" spellcheck="false" placeholder="貼上論文內文,或把 PDF/PPTX 拖進來。段落之間空一行。">${esc(S.text)}</textarea>`}
-  <div class="row actions tight"><button id="pick">選 PDF / PPTX / TXT</button>${S.file?'':'<button id="demo" class="ghost">放範例試試</button>'}<span class="small" id="busy"></span><input id="fi" type="file" accept=".pdf,.pptx,.txt,.md,application/pdf" hidden></div>
+   :`<textarea id="src" spellcheck="false" placeholder="貼上文章、網頁內容、Markdown 或 HTML,也可以把檔案拖進來。">${esc(S.text)}</textarea><p class="small hint" id="uh" aria-live="polite" hidden></p>`}
+  <div class="row actions tight"><button id="pick">選檔案</button>${S.file?'':'<button id="demo" class="ghost">放範例試試</button>'}<span class="small" id="busy">PDF、PPTX、Markdown、HTML、TXT</span><input id="fi" type="file" accept=".pdf,.pptx,.txt,.md,.markdown,.html,.htm,application/pdf" hidden></div>
   <div class="seg" role="radiogroup" aria-label="閱讀深度">${Object.entries(DEPTH).map(([k,d])=>`<button role="radio" data-k="${k}" aria-checked="${S.depth===k}">${d.name}</button>`).join('')}</div>
   <p class="small" id="dds">${D().ds}</p>
   <label class="row chk"><input id="exo" type="checkbox" ${S.explain?'checked':''}> 每段附上 Claude 的解釋(Opus,中文簡明寫法)</label>
@@ -50,7 +50,8 @@ function renderSetup(){
   </div>`;
   bindLog();
   const on=(id,ev,fn)=>{const el=$(id);if(el)el.addEventListener(ev,fn)};
-  on('#src','input',e=>{S.text=e.target.value;S.prior=null;updEst()});
+  on('#src','input',e=>{S.text=e.target.value;S.prior=null;if(!S.text.trim()){S.title='';S.md=false}updEst()});
+  on('#src','paste',e=>takeClip(e,e.clipboardData));
   document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{S.depth=b.dataset.k;document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-checked',x===b));$('#dds').textContent=D().ds;savePrefs();updEst()});
   on('#exo','change',e=>{S.explain=e.target.checked;savePrefs()});
   on('#bk0','change',e=>{S.brk=e.target.checked;savePrefs()});
@@ -58,11 +59,11 @@ function renderSetup(){
   on('#vo0','change',e=>{S.voice=e.target.checked;savePrefs();if(S.voice)loadCC().catch(()=>{})});
   on('#pick','click',()=>$('#fi').click());
   on('#fi','change',e=>e.target.files[0]&&loadFile(e.target.files[0]));
-  on('#demo','click',()=>{S.prior=null;S.text=SAMPLE;S.title='範例:檢索練習與長期記憶';$('#src').value=SAMPLE;updEst()});
+  on('#demo','click',()=>{S.prior=null;S.md=false;S.text=SAMPLE;S.title='範例:檢索練習與長期記憶';$('#src').value=SAMPLE;updEst()});
   const m=$('#main');
   m.ondragover=e=>{e.preventDefault();$('#src')?.classList.add('over')};
   m.ondragleave=()=>$('#src')?.classList.remove('over');
-  m.ondrop=e=>{e.preventDefault();$('#src')?.classList.remove('over');const f=e.dataTransfer.files[0];f&&S.phase==='setup'&&loadFile(f)};
+  m.ondrop=e=>{e.preventDefault();$('#src')?.classList.remove('over');const f=e.dataTransfer.files[0];if(S.phase!=='setup')return;if(f)loadFile(f);else if($('#src')){$('#src').focus();if(!takeClip(e,e.dataTransfer))typeIn(e.dataTransfer.getData('text/plain'))}};
   on('#rmfile','click',()=>{S.prior=null;S.file=null;S.blocks=null;S.layout=null;PDF=null;renderSetup()});
   restart($('#start'),start);
   on('#resume','click',()=>{Object.assign(S,saved);PDF=null;resume()});
@@ -84,7 +85,8 @@ function renderSetup(){
 }
 function updEst(){
   const el=$('#est');if(!el)return;
-  const n=buildChunks().length,d=D();
+  const uh=$('#uh'),url=S.file?'':urlHint(S.text);if(uh){uh.innerHTML=url;uh.hidden=!url}
+  const n=url?0:buildChunks().length,d=D();
   const per=(S.depth==='skim'&&S.layout?60:READ)+(d.early+d.write)/2+12+d.fu*(d.fuP??.6)*(d.fuWrite+d.reread+12);
   el.textContent=n?`共 ${n} 段・約 ${Math.max(1,Math.round(n*per/60))} 分鐘`:'';
   updStatus();
@@ -109,10 +111,33 @@ async function loadFile(f){
   try{
     if(ext==='pdf')await loadPdf(f);
     else if(ext==='pptx')await loadPptx(f);
-    else if(['txt','md','markdown'].includes(ext)||f.type.startsWith('text/')){S.text=await f.text();S.file=null;S.blocks=null;S.layout=null;PDF=null;S.title=f.name.replace(/\.[^.]+$/,'')}
-    else{toast('只支援 PDF、PPTX、TXT、MD');return}
+    else if(['txt','md','markdown','html','htm','xhtml'].includes(ext)||f.type.startsWith('text/')){
+      const raw=await readText(f),name=f.name.replace(/\.[^.]+$/,''),web=/^x?html?$/.test(ext)||f.type==='text/html',r=web?htmlToMd(raw,true):null;
+      if(web&&!r.md.trim())throw new Error('這個 HTML 檔裡找不到內文');
+      S.text=r?r.md:raw;S.md=web||ext==='md'||ext==='markdown';S.file=null;S.blocks=null;S.layout=null;PDF=null;S.title=r?r.title||name:(S.md&&mdTitle(raw))||name;
+    }
+    else{toast('只支援 PDF、PPTX、Markdown、HTML、TXT');return}
     renderSetup();
   }catch(e){console.error(e);toast('讀取檔案失敗:'+(e.message||e));busy('')}
+}
+// older pages may not be UTF-8: follow the charset the file names
+async function readText(f){
+  const buf=await f.arrayBuffer(),head=new TextDecoder('latin1').decode(buf.slice(0,2048)),cs=/^text\/html$|^$/.test(f.type)||/html?$/i.test(f.name)?head.match(/<meta[^>]+charset=["']?([\w-]+)/i)?.[1]:'';
+  try{return new TextDecoder(cs||'utf-8').decode(buf)}catch{return new TextDecoder().decode(buf)}
+}
+// puts text at the cursor and keeps undo working
+function typeIn(t){
+  const el=$('#src');if(!el||!t)return;el.focus();
+  if(!document.execCommand('insertText',false,t)){el.setRangeText(t,el.selectionStart,el.selectionEnd,'end');el.dispatchEvent(new Event('input',{bubbles:true}))}
+}
+// pasted or dropped: a copied page or HTML source goes in as Markdown; anything else is left to the browser
+function takeClip(e,dt){
+  const el=$('#src'),r=fromClip(dt.getData('text/html'),dt.getData('text/plain'));
+  const all=!el.value.trim()||(el.selectionStart===0&&el.selectionEnd===el.value.length);
+  if(all){S.title='';S.md=false}
+  if(!r?.md)return false;
+  e.preventDefault();if(all)S.title=r.title;
+  typeIn(r.md);el.scrollTop=0;toast('已轉成 Markdown');return true;
 }
 function idb(){return new Promise((ok,no)=>{const r=indexedDB.open('feynman-read',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 // one stored PDF per reading that may still need it: the one in progress, the last summary, and the one just opened

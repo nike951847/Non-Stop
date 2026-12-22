@@ -9,6 +9,7 @@ function errBox(where,e,retry){
 async function start(){
   viewing=false;S.sid=newId();
   S.chunks=buildChunks();if(!S.chunks.length)return;
+  if(!S.title&&S.chunks[0].md)S.title=mdTitle(S.text);
   if(!S.title)S.title=(S.text.trim().split('\n')[0]||'').slice(0,30);
   S.verdict=null;S.recall=null;S.work=0;S.idx=0;S.res=[];S.wipes=0;S.lapses=0;S.away=0;S.idle=0;S.spent=0;S.chars=0;S.streak=0;S.best=0;S.cw=false;S.ms='';S.chat={};S.expl={};qp={};ep={};
   if(!S.file){S.blocks=null;S.layout=null}
@@ -40,6 +41,7 @@ function srcBlock(c){
 function srcHTML(c){return visual(c)?`<div class="src">${srcBlock(c)}${exHTML()}</div>`:`<div class="src">${exHTML()}${srcBlock(c)}</div>`}
 function fillSrc(c){
   const two=!!(PDF&&c.pages?.length);
+  if(c.md){const d=document.createElement('div');d.id='tx';d.className='text md';d.innerHTML=mdHTML(c.t);$('#tx').replaceWith(d);mdMath(d);return}
   $('#tx').textContent=c.t||(two?'這頁沒有文字,內容請看頁面圖。':'這頁沒有文字。重新選擇同一份 PDF 才看得到頁面圖。');
   if(cropMode(c))renderCrops(c);else if(two)renderPages(c.pages);
 }

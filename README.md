@@ -6,5 +6,10 @@
 - 呼叫 Claude 用平台的 `sample` 能力(`{sample:{images:true}}`),用量算在使用者自己的帳號。
 - 外部元件:pdf.js、JSZip、KaTeX(cdnjs);DOMPurify、OpenCC(jsDelivr)。
 
+## 支援的內容
+- 檔案:PDF、PPTX、Markdown、HTML、TXT。
+- 貼上:文章、Markdown、從網頁複製的內容、HTML 原始碼。HTML 會先轉成 Markdown(`js/markdown.js`)。
+- 網址不能直接抓(平台不讓頁面連外),會提示改用複製或下載 PDF。
+
 ## 發布
 每次修改先 commit,再發布到 artifact,版本說明和 commit 訊息對應。

@@ -13,19 +13,19 @@ function cutRefs(text){
   return m&&m.index>text.length*0.5?text.slice(0,m.index):text;
 }
 function joinPiece(a,b,np){return a?a+(np?'\n\n':(CJK.test(a.slice(-1))&&CJK.test(b[0])?'':' '))+b:b}
-function makeChunks(blocks,target){
+function makeChunks(blocks,target,count=units){
   const pieces=[];let afterGap=false;
   for(const b of blocks){
     if(b.gap){pieces.push({t:GAP,p:null,np:true});afterGap=true;continue}
     const cont=b.cont&&!afterGap;afterGap=false;
     const bi=b.L?S.blocks.indexOf(b):-1;
-    if(units(b.t)>target*1.3){let pos=0;sents(b.t).forEach((x,i)=>{const at=b.t.indexOf(x,pos),st=at<0?pos:at;pos=st+x.length;pieces.push({t:x,p:b.p,np:i===0&&!cont,seg:bi>=0?[bi,st,pos]:null})})}
+    if(!b.whole&&count(b.t)>target*1.3){let pos=0;(b.md?mdSents:sents)(b.t).forEach((x,i)=>{const at=b.t.indexOf(x,pos),st=at<0?pos:at;pos=st+x.length;pieces.push({t:x,p:b.p,np:i===0&&!cont,seg:bi>=0?[bi,st,pos]:null})})}
     else pieces.push({t:b.t,p:b.p,np:!cont,h:!!b.h,seg:bi>=0?[bi,0,b.t.length]:null});
   }
   const addSeg=(c,g)=>{if(!g)return;const l=c.segs[c.segs.length-1];if(l&&l[0]===g[0]&&g[1]<=l[2]+2)l[2]=Math.max(l[2],g[2]);else c.segs.push([...g])};
   const out=[];let cur=null;
   for(const pc of pieces){
-    const u=units(pc.t);
+    const u=count(pc.t);
     if(cur&&(cur.u+u>target*1.25||pc.h)&&cur.u>=target*.45){out.push(cur);cur=null}
     if(!cur)cur={t:'',u:0,pages:[],segs:[]};
     cur.t=joinPiece(cur.t,pc.t,pc.np);cur.u+=u;addSeg(cur,pc.seg);
@@ -57,6 +57,7 @@ function buildChunks(){
     if(S.layout)return attachFigs(makeChunks(S.blocks.filter(b=>units(b.t)>=2),target));
     return makeChunks(S.blocks.filter(b=>units(b.t)>=8),target);
   }
+  if(S.md||isMd(S.text))return mdChunks(S.text,target);
   const blocks=cutRefs(S.text||'').split(/\n\s*\n/).map(t=>({t:clean(t),p:null})).filter(b=>b.t);
   return makeChunks(blocks,target);
 }
