@@ -93,9 +93,15 @@ const stripSvg=t=>{const p=splitSvg(t||'');return p.svg||p.pending?p.text+'\n\n(
 const PUR='https://cdn.jsdelivr.net/npm/dompurify@3.5.0/dist/purify.min.js';
 const svgCache=new Map();
 const SVGCSS='<style>:host{display:block;color:var(--ink)}svg{display:block;width:100%;height:auto;max-height:60vh;overflow:visible;font-family:var(--font-sans)}:host(.big) svg{max-height:none;max-width:1100px;min-width:600px;margin:0 auto}text:not([fill]),path:not([fill]),polygon:not([fill]),rect:not([fill]),circle:not([fill]),ellipse:not([fill]){fill:currentColor}</style>';
+// a diagram may point only at its own parts, as in url(#arrow). Anything that could load an outside address goes:
+// other functions such as image-set() or src(), and backslashes, which can hide a function name
+const SVGFN=/^(rgba?|hsla?|matrix|translate|rotate|scale|skew[xy]|calc)$/i;
+const svgAttrOk=v=>!v.includes('\\')&&[...v.replace(/url\(\s*(["']?)#[^"'()\s]+\1\s*\)/gi,'').matchAll(/([\w-]*)\s*\(/g)].every(m=>SVGFN.test(m[1]));
+let purP=null;
+const loadPurify=()=>purP||(purP=loadScript(PUR).then(()=>window.DOMPurify.addHook('uponSanitizeAttribute',(n,d)=>{if(!svgAttrOk(d.attrValue))d.keepAttr=false})).catch(e=>{purP=null;throw e}));
 async function cleanSvg(raw){
   if(svgCache.has(raw))return svgCache.get(raw);
-  await loadScript(PUR);
+  await loadPurify();
   const out=window.DOMPurify.sanitize(raw,{USE_PROFILES:{svg:true},FORBID_TAGS:['style','foreignObject','image','a','use','script','animate','set','animateMotion','animateTransform','filter','feImage'],FORBID_ATTR:['style','href','xlink:href','class']});
   const t=document.createElement('template');t.innerHTML=out;
   const svg=t.content.querySelector('svg');
