@@ -264,7 +264,7 @@ async function bigCrop(r){
 }
 async function bigPages(ps){
   const o=openOv();
-  for(const p of ps.slice(0,4)){try{const pg=await PDF.getPage(p),v=pg.getViewport({scale:1});o.append(await cropCanvas({p,x0:0,y0:0,x1:v.width,y1:v.height},Math.min(innerWidth-32,1000)/v.width))}catch(e){console.error(e)}}
+  for(const p of ps.slice(0,4)){if(!o.isConnected)return;try{await zoomPage(o,p)}catch(e){console.error(e)}}
 }
 function openOv(){
   $('.ov')?.remove();

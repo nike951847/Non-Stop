@@ -114,7 +114,7 @@ async function idbGet(){try{const db=await idb();return await new Promise((ok,no
 async function openPdfData(buf){
   busy('載入 PDF 解析器…');
   await loadScript(PDFW);await loadScript(PDFJS);
-  blobCache.clear();
+  blobCache.clear();zoomAt.clear();
   return window.pdfjsLib.getDocument({data:new Uint8Array(buf),isEvalSupported:false}).promise;
 }
 async function openPdf(f){

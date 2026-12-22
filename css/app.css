@@ -163,6 +163,19 @@ canvas.cc{width:var(--w)}
 .meta p{margin:0 0 var(--s-1)}
 #mc{cursor:zoom-in}
 
+/* zoomable page: fixed frame, moving layer, sharp copy of the visible part on top */
+.zpage{margin-bottom:var(--s-3)}
+.zbar{display:flex;align-items:center;gap:var(--s-1);min-height:var(--tap)}
+.zbar .small{flex:1}
+.zbar button{min-width:var(--tap);padding:var(--s-1) var(--s-2);line-height:1}
+.zv{position:relative;overflow:hidden;aspect-ratio:var(--ar);background:var(--paper);touch-action:pan-x pan-y;user-select:none;-webkit-user-select:none;cursor:zoom-in}
+.zv.on{cursor:grab}
+.zv.on:active{cursor:grabbing}
+.zl{--z:1;--x:0;--y:0;position:absolute;inset:0;transform-origin:0 0;transform:scale(var(--z)) translate(calc(var(--x) * -100%),calc(var(--y) * -100%))}
+.zpage .zl canvas{display:block;width:100%;height:100%;margin:0;border-radius:0}
+.zpage .zl .zd{position:absolute;left:calc(var(--l) * 100%);top:calc(var(--t) * 100%);width:calc(var(--k) * 100%);height:calc(var(--k) * 100%)}
+.ov .zpage{max-width:1000px;margin-inline:auto}
+
 /* overlays */
 .ov{position:fixed;inset:0;z-index:var(--z-overlay);contain:paint;background:var(--bg);padding:56px max(var(--s-4),3vw) var(--s-4);overflow:auto}
 .ov #ovx{position:fixed;top:var(--s-3);right:max(var(--s-4),3vw)}
@@ -255,7 +268,9 @@ main{flex:1;overflow:auto;position:relative}
   .wgrid{grid-template-columns:minmax(0,1fr);grid-template-areas:"q" "s" "w";grid-template-rows:auto}
   .wgrid .q{font-size:var(--t-lg);margin-bottom:var(--s-3)}
   .wgrid .src{position:static;max-height:38vh;border:1px solid var(--line);border-radius:var(--r-2);padding:var(--s-2);margin-bottom:var(--s-3)}
-  .wgrid .pages canvas{margin-bottom:var(--s-1)}
+  .wgrid .zpage{margin-bottom:var(--s-1)}
+  .wgrid .src .pages{margin-top:0}
+  .wgrid .zbar{display:none}
   /* timers and buttons sit above the text: the keyboard covers whatever is below it */
   .write .wrap{padding-top:var(--s-3)}
   .wbox{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:0 var(--s-2);align-items:center}

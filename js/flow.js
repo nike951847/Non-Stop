@@ -86,15 +86,7 @@ function nextChunk(){const ms=tally();if(ms&&!(S.idx+1<S.chunks.length&&S.brk&&(
   if(S.idx+1>=S.chunks.length){canRecall()?goRecall():goDone()}else if(S.brk&&(S.work||0)>=BREAK_AFTER)goBreak();else{S.idx++;goRead(readSec(S.idx))}}
 async function renderPages(pages){
   const box=$('#pg');if(!box||!PDF)return;
-  for(const p of pages.slice(0,4)){
-    try{
-      const pg=await PDF.getPage(p);const v1=pg.getViewport({scale:1});
-      const sc=(box.clientWidth||600)/v1.width*(window.devicePixelRatio||1);
-      const vp=pg.getViewport({scale:sc});const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
-      if(!box.isConnected)return;box.append(cv);
-      await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
-    }catch(e){console.error(e)}
-  }
+  for(const p of pages.slice(0,4)){if(!box.isConnected)return;try{await zoomPage(box,p)}catch(e){console.error(e)}}
 }
 async function endRead(){
   if(!T||T.kind!=='read')return;

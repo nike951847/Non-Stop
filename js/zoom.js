@@ -1,0 +1,85 @@
+/* Non-stop · zoomable page image: pinch, double tap, trackpad, drag, buttons.
+   The page keeps its frame; only the layer inside moves. After a move the visible part is drawn again so small print stays sharp. */
+const ZMAX=8;
+const zoomAt=new Map();   // page -> {z,x,y}; x,y = top left corner as a share of the page. Kept between reading, writing and chunks on the same page
+async function zoomPage(box,p){
+  const pg=await PDF.getPage(p),v1=pg.getViewport({scale:1});
+  if(!box.isConnected)return;
+  const el=document.createElement('div');el.className='zpage';
+  el.innerHTML=`<div class="zbar"><span class="small">第 ${p} 頁・雙指或點兩下放大</span><button class="zr ghost" hidden>還原</button><button class="zo" aria-label="縮小第 ${p} 頁">−</button><button class="zi" aria-label="放大第 ${p} 頁">＋</button></div><div class="zv"><div class="zl"><canvas></canvas></div></div>`;
+  box.append(el);
+  const fr=el.querySelector('.zv'),layer=el.querySelector('.zl'),base=el.querySelector('canvas'),q=s=>el.querySelector(s);
+  fr.style.setProperty('--ar',v1.width/v1.height);
+  const dpr=window.devicePixelRatio||1,s={z:1,x:0,y:0,...zoomAt.get(p)};
+  let timer,task=null,sharp=null;
+  // draw only what is visible, at the current zoom
+  const detail=async()=>{
+    if(!el.isConnected||s.z<1.05)return;
+    const w=fr.clientWidth,h=fr.clientHeight,sc=w/v1.width*s.z*dpr,at={...s};
+    task?.cancel();
+    const cv=document.createElement('canvas');cv.className='zd';cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);
+    for(const [k,v] of [['--l',at.x],['--t',at.y],['--k',1/at.z]])cv.style.setProperty(k,v);
+    const mine=task=pg.render({canvasContext:cv.getContext('2d'),viewport:pg.getViewport({scale:sc,offsetX:-at.x*v1.width*sc,offsetY:-at.y*v1.height*sc})});
+    try{await mine.promise;if(task!==mine)return;sharp?.remove();sharp=cv;layer.append(cv)}
+    catch(e){if(e?.name!=='RenderingCancelledException')console.error(e)}
+  };
+  const show=()=>{
+    s.z=clamp(s.z,1,ZMAX);s.x=clamp(s.x,0,1-1/s.z);s.y=clamp(s.y,0,1-1/s.z);
+    for(const k of ['z','x','y'])layer.style.setProperty('--'+k,s[k]);
+    const on=s.z>1;fr.classList.toggle('on',on);q('.zr').hidden=!on;q('.zo').disabled=!on;q('.zi').disabled=s.z>=ZMAX;
+    if(!on){task?.cancel();sharp?.remove();sharp=null}
+    on?zoomAt.set(p,{...s}):zoomAt.delete(p);
+    clearTimeout(timer);timer=setTimeout(detail,150);
+  };
+  const busyHand=()=>{if(W)W.last=Math.max(W.last,now())};   // looking at the source counts as activity while writing
+  // zoom by a factor and keep the point (px,py: share of the frame) in place
+  const zoom=(f,px=.5,py=.5)=>{const z=clamp(s.z*f,1,ZMAX);s.x+=px/s.z-px/z;s.y+=py/s.z-py/z;s.z=z;busyHand();show()};
+  const pan=(dx,dy)=>{const r=fr.getBoundingClientRect();s.x-=dx/r.width/s.z;s.y-=dy/r.height/s.z;busyHand();show()};
+  const canPan=(dx,dy)=>{if(s.z<=1)return false;const m=1-1/s.z,e=.001;return Math.abs(dx)>Math.abs(dy)?(dx>0?s.x>e:s.x<m-e):(dy>0?s.y>e:s.y<m-e)};
+  const at=(x,y)=>{const r=fr.getBoundingClientRect();return[(x-r.left)/r.width,(y-r.top)/r.height]};
+  const toggle=(x,y)=>zoom(s.z>1?1/s.z:3,...at(x,y));
+  q('.zi').onclick=()=>zoom(1.6);q('.zo').onclick=()=>zoom(1/1.6);q('.zr').onclick=()=>zoom(1/s.z);
+
+  // touch: two fingers zoom and move; one finger moves the image only while there is more to see that way, else the page scrolls
+  let t=null,tap=null;
+  const mid=ts=>({x:(ts[0].clientX+ts[1].clientX)/2,y:(ts[0].clientY+ts[1].clientY)/2,d:Math.hypot(ts[0].clientX-ts[1].clientX,ts[0].clientY-ts[1].clientY)||1});
+  const begin=e=>{const ts=e.touches;t=ts.length>=2?{two:true,...mid(ts)}:ts.length?{x:ts[0].clientX,y:ts[0].clientY,sx:ts[0].clientX,sy:ts[0].clientY,own:t?.two||null}:null};
+  fr.addEventListener('touchstart',e=>{if(e.touches.length>=2){e.preventDefault();tap=null}begin(e)},{passive:false});
+  fr.addEventListener('touchmove',e=>{
+    if(!t)return;
+    if(e.touches.length>=2){e.preventDefault();const m=mid(e.touches);if(t.two){pan(m.x-t.x,m.y-t.y);zoom(m.d/t.d,...at(m.x,m.y))}t={two:true,...m};return}
+    const x=e.touches[0].clientX,y=e.touches[0].clientY;
+    if(t.own==null)t.own=canPan(x-t.x,y-t.y);
+    if(t.own){e.preventDefault();pan(x-t.x,y-t.y)}
+    t.x=x;t.y=y;
+  },{passive:false});
+  fr.addEventListener('touchend',e=>{
+    if(!e.touches.length&&t&&!t.two&&Math.hypot(t.x-t.sx,t.y-t.sy)<10){
+      const n={x:t.x,y:t.y,at:e.timeStamp};
+      if(tap&&n.at-tap.at<320&&Math.hypot(n.x-tap.x,n.y-tap.y)<30){e.preventDefault();toggle(n.x,n.y);tap=null}else tap=n;
+    }
+    begin(e);
+  },{passive:false});
+  fr.addEventListener('touchcancel',()=>{t=null});
+
+  // mouse and trackpad
+  fr.addEventListener('dblclick',e=>{e.preventDefault();toggle(e.clientX,e.clientY)});
+  fr.addEventListener('wheel',e=>{
+    if(e.ctrlKey){e.preventDefault();zoom(Math.exp(-clamp(e.deltaY,-40,40)*.012),...at(e.clientX,e.clientY))}
+    else if(canPan(-e.deltaX,-e.deltaY)){e.preventDefault();pan(-e.deltaX,-e.deltaY)}
+  },{passive:false});
+  let gs=1;   // Safari trackpad pinch
+  fr.addEventListener('gesturestart',e=>{e.preventDefault();gs=1});
+  fr.addEventListener('gesturechange',e=>{e.preventDefault();if(t)return;zoom(e.scale/gs,...at(e.clientX,e.clientY));gs=e.scale});
+  fr.addEventListener('pointerdown',e=>{
+    if(e.pointerType!=='mouse'||e.button||s.z<=1)return;
+    e.preventDefault();fr.setPointerCapture(e.pointerId);let x=e.clientX,y=e.clientY;
+    const mv=m=>{pan(m.clientX-x,m.clientY-y);x=m.clientX;y=m.clientY},up=()=>{fr.removeEventListener('pointermove',mv)};
+    fr.addEventListener('pointermove',mv);fr.addEventListener('pointerup',up,{once:true});fr.addEventListener('pointercancel',up,{once:true});
+  });
+
+  const vp=pg.getViewport({scale:(fr.clientWidth||600)/v1.width*dpr});
+  base.width=vp.width;base.height=vp.height;
+  show();
+  await pg.render({canvasContext:base.getContext('2d'),viewport:vp}).promise;
+}
