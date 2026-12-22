@@ -14,19 +14,31 @@ function fade(areas,ar){
   }
   cv.width=w;cv.height=h;cv.className='zf';x.putImageData(im,0,0);return cv;
 }
+// a highlighter stroke down the margin: uneven edges, slanted pen tip, ink a little denser at the rims and where the pen stops
+function stroke(len){
+  const W=14,L=Math.max(24,Math.round(len)),n=Math.max(2,Math.round(L/34));
+  const wob=(k,a)=>Math.sin(k*1.7+a)*.7+Math.sin(k*.61+a*2.3)*.8;
+  const left=[],right=[];
+  for(let k=0;k<=n;k++){const y=5+(L-10)*k/n;left.push([2+wob(k,.4),y+2.5]);right.push([12+wob(k,2.1),y-2.5])}
+  const curve=ps=>ps.slice(1).map((p,k)=>{const q=ps[k];return `Q${q[0].toFixed(1)} ${q[1].toFixed(1)} ${((q[0]+p[0])/2).toFixed(1)} ${((q[1]+p[1])/2).toFixed(1)}`}).join('')+`L${ps[ps.length-1].map(v=>v.toFixed(1)).join(' ')}`;
+  const back=right.slice().reverse(),d=`M${left[0].join(' ')}${curve(left)}L${back[0].join(' ')}${curve(back)}Z`;
+  const e=L-13;
+  return `<svg viewBox="0 0 ${W} ${L}" preserveAspectRatio="none" aria-hidden="true"><path class="ink" d="${d}"/><path class="rim" d="${d}"/><path class="end" d="M2 ${e+5}L12 ${e}L12 ${L-7.5}L2 ${L-2.5}Z"/><path class="dry" d="M5.2 ${L*.12}V${L*.9}M8.6 ${L*.05}V${L*.72}" stroke-dasharray="${L*.16} ${L*.05} ${L*.3} ${L*.09}"/></svg>`;
+}
 let placed=-1;             // chunk the view was last moved to; writing keeps whatever view reading ended with
 // i: chunk to point at on this page (left out in the full-page overlay)
 async function zoomPage(box,p,i=null){
   const pg=await PDF.getPage(p),v1=pg.getViewport({scale:1});
   const areas=i==null?null:await locate(p,i).catch(e=>{console.error(e);return null}),home=areas&&viewOf(areas);
-  if(i!=null&&placed!==i&&S.idx===i){if(home)zoomAt.set(p,home);else if(S.chunks[i]?.pages?.length===1)zoomAt.delete(p);placed=i}
+  const fresh=i!=null&&placed!==i&&S.idx===i;
+  if(fresh){if(home)zoomAt.set(p,home);else if(S.chunks[i]?.pages?.length===1)zoomAt.delete(p);placed=i}
   if(!box.isConnected)return;
   const el=document.createElement('div');el.className='zpage';
   el.innerHTML=`<div class="zbar"><span class="small">第 ${p} 頁・${home?'黃線旁是這一段':'雙指或點兩下放大'}</span>${home?'<button class="zh">這一段</button>':''}<button class="zr ghost" hidden>整頁</button><button class="zo" aria-label="縮小第 ${p} 頁">−</button><button class="zi" aria-label="放大第 ${p} 頁">＋</button></div><div class="zv"><div class="zl"><canvas></canvas></div></div>`;
   box.append(el);
   const fr=el.querySelector('.zv'),layer=el.querySelector('.zl'),base=el.querySelector('canvas'),q=s=>el.querySelector(s);
   fr.style.setProperty('--ar',v1.width/v1.height);
-  (areas||[]).forEach(r=>{const m=document.createElement('i');m.className='zm';for(const [k,v] of [['--l',r.x0],['--t',r.y0],['--w',r.x1-r.x0],['--h',r.y1-r.y0]])m.style.setProperty(k,v);layer.append(m)});
+  (areas||[]).forEach(r=>{const m=document.createElement('i');m.className='zm';for(const [k,v] of [['--l',r.x0],['--t',r.y0],['--w',r.x1-r.x0],['--h',r.y1-r.y0]])m.style.setProperty(k,v);m.innerHTML=stroke((r.y1-r.y0)*fr.clientHeight*home.z);if(fresh)m.classList.add('draw');layer.append(m)});
   if(areas)layer.append(fade(areas,v1.width/v1.height));
   const dpr=window.devicePixelRatio||1,s={z:1,x:0,y:0,...zoomAt.get(p)};
   let timer,task=null,sharp=null;
@@ -46,6 +58,7 @@ async function zoomPage(box,p,i=null){
   const show=()=>{
     s.z=clamp(s.z,1,ZMAX);s.x=clamp(s.x,0,1-1/s.z);s.y=clamp(s.y,0,maxY());
     for(const k of ['z','x','y'])layer.style.setProperty('--'+k,s[k]);
+    layer.style.setProperty('--mk',clamp(4*s.z,6,13));   // pen width on screen; thinner on the whole page, where columns sit close
     const on=s.z>1;fr.classList.toggle('on',on);q('.zr').hidden=!on;q('.zo').disabled=!on;q('.zi').disabled=s.z>=ZMAX;
     if(!on){task?.cancel();sharp?.remove();sharp=null}
     on?zoomAt.set(p,{...s}):zoomAt.delete(p);

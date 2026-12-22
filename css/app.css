@@ -176,7 +176,13 @@ canvas.cc{width:var(--w)}
 .zpage .zl .zd{position:absolute;left:calc(var(--l) * 100%);top:calc(var(--t) * 100%);width:calc(var(--k) * 100%);height:calc(var(--k) * 100%)}
 /* the chunk's place on the page: a highlighter line beside it, the rest slightly faded. The content itself is never tinted */
 .zm{position:absolute;z-index:2;pointer-events:none;left:calc(var(--l) * 100%);top:calc(var(--t) * 100%);width:calc(var(--w) * 100%);height:calc(var(--h) * 100%)}
-.zm::before{content:'';position:absolute;top:0;bottom:0;right:calc(100% + 5px / var(--z));width:calc(5px / var(--z));background:var(--hl);border-radius:calc(2px / var(--z))}
+.zm svg{position:absolute;top:0;height:100%;right:calc(100% + 4px / var(--z));width:calc(var(--mk) * 1px / var(--z));overflow:visible;mix-blend-mode:multiply}
+.zm .ink{fill:var(--hl);opacity:.82}
+.zm .rim{fill:none;stroke:color-mix(in oklab,var(--hl),var(--heat-mid) 30%);stroke-width:1.1;opacity:.45}
+.zm .end{fill:color-mix(in oklab,var(--hl),var(--heat-mid) 18%);opacity:.5}
+.zm .dry{fill:none;stroke:var(--paper);stroke-width:.9;opacity:.4}
+.zm.draw svg{animation:mark 450ms ease-out}
+@keyframes mark{from{clip-path:inset(0 -20% 100% -20%)}to{clip-path:inset(0 -20% 0 -20%)}}
 .zpage .zl .zf{position:absolute;background:none;inset:0;z-index:1;pointer-events:none}
 .ov .zpage{max-width:1000px;margin-inline:auto}
 

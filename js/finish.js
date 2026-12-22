@@ -59,6 +59,19 @@ function reviewList(){
     return g?{k,v,g}:null;
   }).filter(Boolean).sort((a,b)=>a.v-b.v||a.k-b.k);
 }
+// inside Claude a page may only save files through the downloads capability; a plain link is blocked there. Opened as a local file, a link works
+let DL=null;
+window.claude?.use?.('downloads').then(d=>{DL=d},()=>{});
+async function saveFile(filename,data){
+  if(window.claude){
+    if(!DL?.save)return 'no';
+    try{await DL.save({filename,data});return 'saved'}
+    catch(e){if(e?.code==='declined')return 'declined';console.error(e);return 'no'}
+  }
+  try{const u=URL.createObjectURL(new Blob([data],{type:'text/markdown;charset=utf-8'})),a=document.createElement('a');
+    a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);return 'saved'}
+  catch{return 'no'}
+}
 const VERDICT=[['deep','值得精讀'],['later','之後再看'],['no','不相關']];
 // short Markdown of the last gap per chunk, for the one-click save on the summary screen
 function reviewMd(gaps){
@@ -117,10 +130,11 @@ function goDone(){
   document.querySelectorAll('.look-btn').forEach(b=>b.onclick=()=>{const el=$('#lk'+b.dataset.k),open=el.hidden;el.hidden=!open;b.setAttribute('aria-expanded',open);b.textContent=open?'收起':'回去看'});
   if($('#rvsave'))$('#rvsave').onclick=async()=>{
     const md=reviewMd(gaps),name=((S.title||'').replace(/[\\/:*?"<>|\x00-\x1f]/g,'').trim().slice(0,80)||'閱讀筆記')+'-回頭看.md';
-    try{const u=URL.createObjectURL(new Blob([md],{type:'text/markdown;charset=utf-8'})),a=document.createElement('a');
-      a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);toast('已存成檔案')}
-    catch{try{await navigator.clipboard.writeText(md);toast('已複製回頭看清單')}
-      catch{$('#rvo').innerHTML='<textarea id="rvout" readonly></textarea>';$('#rvout').value=md;$('#rvout').select();toast('請從下方框框手動複製')}}
+    const how=await saveFile(name,md);
+    if(how==='saved')return toast('已存成檔案');
+    if(how==='declined')return toast('沒有存檔');
+    try{await navigator.clipboard.writeText(md);toast('這裡不能存檔,已改成複製')}
+    catch{$('#rvo').innerHTML='<textarea id="rvout" readonly></textarea>';$('#rvout').value=md;$('#rvout').select();toast('這裡不能存檔,請從下方框框手動複製')}
   };
   mathAll();
   if($('#vd')){
