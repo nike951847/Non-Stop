@@ -34,17 +34,17 @@ function renderSetup(){
   <h1>讀一段,講一段</h1>
   <p class="lede">每段先讀 ${READ} 秒,再看著原文、用自己的話回答 Claude 的問題;看不懂可以隨時問 Claude。打字不能停,停 ${GRACE} 秒文字就清空(語音模式 ${VGRACE} 秒)。只能往前,不能跳段。</p>
   ${saved?`<div class="file"><b>上次讀到:${esc(saved.title||'未命名')}・第 ${saved.idx+1}/${saved.chunks.length} 段</b>${saved.file?.kind==='pdf'?`<button id="resume" class="go">繼續</button><button id="repdf">重新選 PDF 繼續</button><input id="fi2" type="file" accept=".pdf,application/pdf" hidden>`:'<button id="resume" class="go">繼續</button>'}<button id="drop" class="ghost">捨棄</button></div>`:''}
+  <div class="seg" role="radiogroup" aria-label="閱讀深度">${Object.entries(DEPTH).map(([k,d])=>`<button role="radio" data-k="${k}" aria-checked="${S.depth===k}">${d.name}</button>`).join('')}</div>
+  <p class="small" id="dds">${D().ds}</p>
   <div id="queue"></div>
   ${last?`<div class="file"><b>上次的總結:${esc(last.title||'未命名')}</b>${nextOpen(last)>=0?`<button id="olon">從第 ${nextOpen(last)+1} 段繼續</button>`:''}<button id="olast">打開總結</button><button id="dlast" class="ghost">刪除</button></div>`:''}
   ${S.file?`<div class="file"><b>${esc(S.file.name)}</b><span class="small">${esc(S.file.info)}</span><button id="rmfile" class="ghost">移除</button></div>`
    :`<textarea id="src" spellcheck="false" placeholder="貼上文章、網頁內容、Markdown 或 HTML,也可以把檔案拖進來。">${esc(S.text)}</textarea><p class="small hint" id="uh" aria-live="polite" hidden></p>`}
   <div class="row actions tight"><button id="pick">選檔案</button>${S.file?'':'<button id="demo" class="ghost">放範例試試</button>'}<span class="small" id="busy">${FILE_KINDS}</span><input id="fi" type="file" multiple accept=".pdf,.pptx,.txt,.md,.markdown,.html,.htm,application/pdf" hidden></div>
-  <div class="seg" role="radiogroup" aria-label="閱讀深度">${Object.entries(DEPTH).map(([k,d])=>`<button role="radio" data-k="${k}" aria-checked="${S.depth===k}">${d.name}</button>`).join('')}</div>
-  <p class="small" id="dds">${D().ds}</p>
-  <label class="row chk"><input id="exo" type="checkbox" ${S.explain?'checked':''}> 每段附上 Claude 的解釋(Opus,中文簡明寫法)</label>
-  <label class="row chk"><input id="vo0" type="checkbox" ${S.voice?'checked':''}> 語音模式:用系統聽寫回答,自動轉繁體並校正術語</label>
-  <label class="row chk"><input id="bk0" type="checkbox" ${S.brk?'checked':''}> 每專心 20 分鐘,休息 60 秒(不離開頁面)</label>
-  <label class="row chk"><input id="gd0" type="checkbox" ${S.guard?'checked':''}> 看回饋時防掛機:太久沒動靜會提醒,再不動就扣專注度</label>
+  <label class="row chk nowrap"><input id="exo" type="checkbox" ${S.explain?'checked':''}> 每段附上 Claude 的解釋(Opus,中文簡明寫法)</label>
+  <label class="row chk nowrap"><input id="vo0" type="checkbox" ${S.voice?'checked':''}> 語音模式:用系統聽寫回答,自動轉繁體並校正術語</label>
+  <label class="row chk nowrap"><input id="bk0" type="checkbox" ${S.brk?'checked':''}> 每專心 20 分鐘,休息 60 秒(不離開頁面)</label>
+  <label class="row chk nowrap"><input id="gd0" type="checkbox" ${S.guard?'checked':''}> 看回饋時防掛機:太久沒動靜會提醒,再不動就扣專注度</label>
   <div class="row actions"><button id="start" class="go">開始閱讀</button><button id="keep">存到待讀</button><span id="est"></span></div>
   <p class="status" id="st"></p>
   ${logHTML()}

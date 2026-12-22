@@ -122,12 +122,11 @@ function goWrite(){
   </div></div></div>`;
   fillSrc(c);showEx(S.idx);
   $('#qq').textContent=q;math($('#qq'));
-  // phones: the source folds away at the first keystroke; the button brings it back and then it stays
+  // phones start with the source folded, so the question stays in view above the keyboard; the button brings it back
   const g=$('#wg'),st=$('#srct'),fold=v=>{g.classList.toggle('folded',v);st.textContent=v?'看原文':'收起原文';st.setAttribute('aria-expanded',!v);$('#main').scrollTop=0};
-  let auto=true;
   st.onpointerdown=e=>e.preventDefault();   // keep the keyboard open
-  st.onclick=()=>{auto=false;fold(!g.classList.contains('folded'))};
-  $('#ans').addEventListener('input',()=>{if(auto&&matchMedia('(max-width:620px)').matches){auto=false;fold(true)}});
+  st.onclick=()=>fold(!g.classList.contains('folded'));
+  if(matchMedia('(max-width:620px)').matches)fold(true);
   bindWriteBox($('#wr'),{q,dur,early:early*1000});
 }
 // runs a writeBox: idle heat, wipes, timers. el is the .write screen that heats up.
@@ -196,27 +195,23 @@ function goFb(){
   if(!fu){ensureQuestion(i+1).catch(()=>{});ensureExpl(i+1)}
   $('#main').innerHTML=`<div class="wrap col fbp">
    <p class="small">第 ${i+1} / ${S.chunks.length} 段・${r.rounds.length===1?'第一次回答':'追問 '+(r.rounds.length-1)}</p>
-   ${ui.scoreRow(x)}
-   ${up>0?`<p class="small up">比上一次回答多 ${up} 分</p>`:''}
-   ${apHTML(x)}
+   ${ui.scoreRow(x,{up})}
+   ${apResult(x)}
    ${ui.question(x.q,{label:r.rounds.length>1?`追問 ${r.rounds.length-1} 的題目`:'題目'})}
    ${ui.mine(x,'語音辨識原文(校正前)')}
-   ${x.good?ui.good():''}
-   ${x.gap?ui.gap():''}
-   <p class="fbx" id="fbt"></p>
+   ${ui.good(x,true)}
+   ${ui.fix(x,true)}
+   ${apHTML()}
    ${fu?`<section class="fu"><p class="small">追問 ${r.rounds.length} / ${d.fu}</p><p class="q" id="fq"></p></section>`
     :`${ui.list('這段的要點',r.points)}<p>本段得分 <b class="num">${chunkScore(r)}</b></p>`}
    ${ui.actions((fu?`${ui.button('回答追問',{id:'nx',kind:'go'})}${ui.button('跳過追問',{id:'sk',kind:'ghost'})}`
-     :`${ui.button(last?'看總結':'下一段',{id:'nx',kind:'go'})}<span class="small">Enter</span>`)+(S.guard?'<span class="small idle-msg" id="im" aria-live="polite"></span><i class="idle-line" id="il"></i>':''),{sticky:true})}
+     :ui.button(`${last?'看總結':'下一段'} <kbd>Enter</kbd>`,{id:'nx',kind:'go'}))+(S.guard?'<span class="small idle-msg" id="im" aria-live="polite"></span><i class="idle-line" id="il"></i>':''),{sticky:true})}
    ${exHTML(false)}
    ${askHTML()}
   </div>`;
   $('#ya').textContent=x.a||'(空白)';
-  $('#fbq').textContent=x.q||'';math($('#fbq'));
+  $('#fbq').textContent=$('#fbv').textContent=x.q||'';math($('#fbq'));math($('#fbv'));
   if($('#yr'))$('#yr').textContent=x.raw;
-  $('#fbt').textContent=x.feedback||'';
-  if(x.gap)$('#gp').textContent=x.gap;
-  if(x.good)$('#gdt').textContent=x.good;
   if(fu)$('#fq').textContent=fu;
   bindAppeal(i,x,d.fu-(r.rounds.length-1));
   mathAll();
@@ -226,5 +221,5 @@ function goFb(){
   const sk=$('#sk');if(sk)sk.onclick=()=>{x.follow_up='';save();goFb()};
   bindAsk();showEx(i);
   $('#nx').focus();
-  T=S.guard?{kind:'fb',last:now(),lim:idleLimit($('.fbp').querySelectorAll('.ans,.good,.fbx,.gap,.fu,.pts')),n:0,st:''}:null;
+  T=S.guard?{kind:'fb',last:now(),lim:idleLimit($('.fbp').querySelectorAll('.ans,.good,.fix,.fu,.pts')),n:0,st:''}:null;
 }

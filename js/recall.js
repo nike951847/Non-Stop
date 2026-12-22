@@ -86,11 +86,11 @@ function goRecallFb(){
   const g=S.recall,li=ui.list;
   $('#main').innerHTML=`<div class="wrap col fbp">
    <p class="small">閉卷回想</p>
-   ${ui.scoreRow(g,{subs:false,appeal:false})}
+   ${ui.scoreRow(g,{subs:false})}
    ${ui.mine(g,'語音辨識原文')}
    <p class="fbx" id="fbt"></p>
    ${li('記得的',g.covered)}${li('漏掉的',g.missed)}${li('記錯的',g.wrong)}
-   ${ui.actions(`${ui.button('看總結',{id:'nx',kind:'go'})}<span class="small">Enter</span>`,{sticky:true})}
+   ${ui.actions(ui.button('看總結 <kbd>Enter</kbd>',{id:'nx',kind:'go'}),{sticky:true})}
   </div>`;
   $('#ya').textContent=g.a||'(空白)';
   if($('#yr'))$('#yr').textContent=g.raw;

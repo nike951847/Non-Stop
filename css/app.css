@@ -46,6 +46,12 @@ button.ghost:hover:not(:disabled){color:var(--ink);border-color:transparent}
 .chk{margin-top:var(--s-3);font-size:var(--t-sm);cursor:pointer;min-height:var(--tap)}
 .chk input{width:20px;height:20px;flex:none}
 
+/* anything that opens has the same arrow; it turns down when open */
+summary{cursor:pointer;min-height:var(--tap);display:flex;align-items:center;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:'';flex:none;margin-right:var(--s-2);border:5px solid transparent;border-left:7px solid var(--mute);border-right:0}
+[open]>summary::before{transform:rotate(90deg)}
+
 /* segmented control on a panel */
 .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-1);background:var(--panel);border-radius:var(--r-2);padding:var(--s-1);margin:var(--s-5) 0 var(--s-2)}
 .seg button{border:0;border-radius:var(--r-1);background:transparent;font-size:var(--t-base)}
@@ -76,7 +82,7 @@ button.ghost:hover:not(:disabled){color:var(--ink);border-color:transparent}
 .text{font:var(--t-lg)/var(--lh-read) var(--font-serif);max-width:66ch;white-space:pre-wrap;background:var(--panel);border-radius:var(--r-2);padding:var(--s-5);margin:0}
 .text.gone{opacity:0}
 .raw{margin-top:var(--s-3)}
-.raw summary{cursor:pointer;color:var(--mute);min-height:var(--tap);display:flex;align-items:center}
+.raw summary{color:var(--mute)}
 .raw .text{font-size:var(--t-base);padding:var(--s-4)}
 
 /* writing box: the heat lives on .write (set by script as --heat and --h) */
@@ -106,21 +112,24 @@ button.ghost:hover:not(:disabled){color:var(--ink);border-color:transparent}
 .sb{display:grid;grid-template-columns:auto auto;gap:2px var(--s-2);align-items:baseline;min-width:5.5em;font-size:var(--t-sm);color:var(--mute)}
 .sb b{color:var(--ink);font-size:var(--t-lg)}
 .sb i{grid-column:1/-1;height:4px;border-radius:var(--r-1);background:linear-gradient(90deg,var(--ink) calc(var(--p) * 100%),var(--line) 0)}
-.srow #apb{margin-left:auto}
+.srow .up{flex:none}
 
 /* answer echo, feedback, gap, follow-up, lists */
 .ans{white-space:pre-wrap;background:var(--panel);border-radius:var(--r-2);padding:var(--s-3) var(--s-4);margin:var(--s-3) 0;max-height:40vh;overflow:auto}
 .fbx{font-size:var(--t-base);line-height:1.8;margin:var(--s-4) 0}
 .good{display:flex;gap:var(--s-3);line-height:1.8;margin:var(--s-4) 0}
 .good b{flex:none;font-size:var(--t-sm);color:var(--mute);line-height:calc(1.8*var(--t-base))}
-.srow+.up{margin-top:calc(-1*var(--s-2))}
-.gap{background:var(--panel);border-radius:var(--r-2);padding:var(--s-3) var(--s-4);margin:var(--s-4) 0}
-.gap h3{font-size:var(--t-sm);margin-bottom:var(--s-1)}
-.gap p{margin:0}
+.fix{line-height:1.8;margin:var(--s-5) 0 var(--s-2)}
+.fix h3{font-size:var(--t-lg);margin-bottom:var(--s-1)}
+.fix p{margin:0 0 var(--s-2)}
+.fix .lead{font-weight:700}
 .fu{border-top:1px solid var(--line);padding-top:var(--s-4);margin-top:var(--s-5)}
 .fu .q{font-size:var(--t-lg);margin:var(--s-1) 0 0}
 .qd{border:1px solid var(--line);border-radius:var(--r-2);padding:0 var(--s-4);margin:var(--s-3) 0}
-.qd summary{cursor:pointer;color:var(--mute);font-size:var(--t-sm);min-height:var(--tap);display:flex;align-items:center}
+.qd summary{color:var(--mute);font-size:var(--t-sm)}
+.qd summary>span:first-child{flex:none}
+.qd .qv{flex:1;margin-left:var(--s-3);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qd[open] .qv{display:none}
 .qd .q{font-size:var(--t-lg);margin:0 0 var(--s-3);max-width:none}
 .pts{margin:var(--s-2) 0 var(--s-4);padding-left:1.2em}
 .pts li{margin-bottom:var(--s-1)}
@@ -129,13 +138,14 @@ h2.sec{margin-top:var(--s-5);font-size:var(--t-base)}
 .err p{color:var(--red-text)}
 
 /* appeal */
+.appeal>.ghost{margin-left:calc(-1*var(--s-4))}
 .appeal textarea{min-height:90px}
 .ap{background:var(--panel);border-radius:var(--r-2);padding:var(--s-3) var(--s-4);margin:var(--s-3) 0}
 .ap p{margin:0 0 var(--s-1)}
 
 /* explanation and background card */
 .ex{margin:var(--s-5) 0;border:1px solid var(--line);border-radius:var(--r-2);padding:0 var(--s-4);max-width:900px}
-.ex summary{cursor:pointer;font-weight:700;min-height:var(--tap);display:flex;align-items:center}
+.ex summary{font-weight:700}
 .ext{white-space:pre-wrap;line-height:var(--lh-read);padding-bottom:var(--s-4)}
 .fig{margin:var(--s-3) 0 var(--s-1);white-space:normal;contain:paint;overflow:auto}
 .fig .svgbox{display:block;cursor:zoom-in;border:1px solid var(--line);border-radius:var(--r-2);padding:var(--s-3)}
@@ -201,7 +211,7 @@ canvas.cc{width:var(--w)}
 @layer screens{
 
 /* header: wordmark, highlighter progress, quit */
-header{position:relative;display:flex;align-items:center;gap:var(--s-4);padding:var(--s-3) max(var(--s-4),3vw);border-bottom:1px solid var(--line)}
+header{position:relative;display:flex;align-items:center;gap:var(--s-4);min-height:44px;padding:var(--s-2) max(var(--s-4),3vw);border-bottom:1px solid var(--line)}
 .brand{font:800 19px/1 var(--font-num);white-space:nowrap}
 .brand b{color:var(--brand)}
 #pips{flex:1}
@@ -211,8 +221,8 @@ header{position:relative;display:flex;align-items:center;gap:var(--s-4);padding:
 .ptext span:empty{display:none}
 #ms{position:absolute;left:0;right:0;top:100%;margin:0;padding:var(--s-1) max(var(--s-4),3vw);font-size:var(--t-sm);color:var(--ink);background:var(--bg);border-bottom:1px solid var(--line);z-index:var(--z-float)}
 #ms:not(.on){display:none}
-#quit{min-height:36px;padding:var(--s-1) var(--s-3);font-size:var(--t-sm);white-space:nowrap}
-@media(max-width:480px){#prog .ptext{flex-basis:100%}header{align-items:flex-start}}
+#quit{padding:var(--s-1) var(--s-3);font-size:var(--t-sm);white-space:nowrap}
+@media(max-width:480px){#prog .ptext{flex-basis:100%}#prog{row-gap:var(--s-1)}}
 main{flex:1;overflow:auto;position:relative}
 
 /* setup */
@@ -250,7 +260,7 @@ main{flex:1;overflow:auto;position:relative}
 .file.next>b{font-size:var(--t-lg);line-height:1.4;overflow-wrap:anywhere}
 .file.next>.qi{flex:1 1 auto}
 .qrest{margin-bottom:var(--s-4)}
-.qrest summary{cursor:pointer;padding:var(--s-2) 0;color:var(--mute);font-weight:700}
+.qrest summary{color:var(--mute);font-weight:700}
 .qrow{display:flex;flex-wrap:wrap;gap:var(--s-1) var(--s-4);align-items:center;border-top:1px solid var(--line);padding:var(--s-3) 0}
 .qrow>b{flex:1 1 240px;overflow-wrap:anywhere}
 a.btn{display:inline-flex;align-items:center;min-height:var(--tap);border:1px solid var(--line);border-radius:var(--r-2);background:var(--bg);color:inherit;padding:var(--s-2) var(--s-4);font-weight:700;text-decoration:none}
@@ -258,7 +268,8 @@ a.btn{display:inline-flex;align-items:center;min-height:var(--tap);border:1px so
 /* what has been read */
 .log{margin-top:var(--s-7)}
 .log details{border-top:1px solid var(--line)}
-.log summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:0 var(--s-4);align-items:baseline;padding:var(--s-3) 0;min-height:var(--tap)}
+.log summary{position:relative;flex-wrap:wrap;gap:0 var(--s-4);align-items:baseline;padding:var(--s-3) 0 var(--s-3) var(--s-4)}
+.log summary::before{position:absolute;left:0;top:calc(var(--s-3) + .5lh - 5px)}
 .log .lt{font-weight:700;flex:1 1 240px;overflow-wrap:anywhere}
 .log .pts{padding-left:2em;margin:0}
 .log .actions{margin-bottom:var(--s-4)}
@@ -302,15 +313,16 @@ a.btn{display:inline-flex;align-items:center;min-height:var(--tap);border:1px so
 .big{display:flex;gap:var(--s-5) var(--s-6);flex-wrap:wrap;margin-top:var(--s-4)}
 .big dt,.stats dt{font-size:var(--t-sm);color:var(--mute)}
 .big dd{font:800 var(--t-xl)/1.2 var(--font-num);font-variant-numeric:tabular-nums}
-.stats{display:flex;gap:var(--s-4) var(--s-6);flex-wrap:wrap;margin:var(--s-5) 0 var(--s-1)}
-.stats dd{font-size:var(--t-lg)}
+.loss{margin:var(--s-2) 0 0}
+.stats{display:flex;gap:var(--s-3) var(--s-5);flex-wrap:wrap;margin:var(--s-5) 0 0}
+.stats dd{font-size:var(--t-base)}
 .bars{display:grid;gap:var(--s-3);margin-bottom:var(--s-5)}
 .br{display:grid;grid-template-columns:1.6em minmax(0,1fr) 2.4em 5.5em;gap:var(--s-3);align-items:center}
 .br .t{--p:0;display:grid;gap:var(--s-1)}
 .br .t span{font-size:var(--t-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mute)}
 .br .bt{display:block;height:8px;background:var(--panel);border-radius:var(--r-1);overflow:hidden}
 .br .bt i{display:block;height:100%;width:calc(var(--p) * 100%);background:var(--ink)}
-.br .look-btn{min-height:36px;padding:var(--s-1) var(--s-2);font-size:var(--t-sm)}
+.br .look-btn{padding:var(--s-1) var(--s-2);font-size:var(--t-sm)}
 .look{padding:var(--s-3) 0 var(--s-4) calc(1.6em + var(--s-3))}
 .look .text{font-size:var(--t-base);padding:var(--s-4)}
 .review #rvsave{margin-top:var(--s-3)}
@@ -340,12 +352,19 @@ a.btn{display:inline-flex;align-items:center;min-height:var(--tap);border:1px so
   .wbox .wstate{grid-row:2;margin:var(--s-1) 0}
   .wbox .answer{grid-row:3}
   .wbox .actions .small{grid-row:4;grid-column:1/-1;margin-top:var(--s-2)}
-  .wgrid.folded .src{display:none}
+  /* keeps its width while folded: page crops are drawn to fit it */
+  .wgrid.folded .src{visibility:hidden;height:0;overflow:hidden;border-width:0 1px;padding-block:0;margin:0}
+  /* the button says 看原文, so the text comes before the explanation */
+  .wgrid .src{display:flex;flex-direction:column}
+  .wgrid .src>*{flex:none}
+  .wgrid .src .ex{order:1;border-width:1px 0 0;border-radius:0;padding:0 var(--s-2);margin-top:var(--s-3)}
   .answer{min-height:min(30vh,240px)}
   .q{font-size:var(--t-lg)}
   .srow{gap:var(--s-3) var(--s-4)}
+  .subs{gap:var(--s-3) var(--s-4)}
   .br{grid-template-columns:1.4em minmax(0,1fr) 2.2em auto}
 }
+@media(hover:none) and (pointer:coarse){kbd{display:none}}
 @media(max-width:560px){
   kbd{display:none}
   .rbar{gap:var(--s-2)}

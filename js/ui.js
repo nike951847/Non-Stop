@@ -39,16 +39,16 @@ const ui={
     <label class="row chk nowrap"><input id="vo" type="checkbox" ${S.voice?'checked':''}><span>語音模式・停 ${VGRACE} 秒才清空</span></label>
    </div>`,
 
-  // score, three sub-scores and the appeal button on one line; always ink
-  scoreRow:(x,{subs=true,appeal=true}={})=>{
+  // score, gain since the previous answer and three sub-scores on one line; always ink
+  scoreRow:(x,{subs=true,up=0}={})=>{
     const sb=(l,v)=>v==null?'':`<div class="sb" style="--p:${v/10}"><span>${l}</span><b class="num">${v}</b><i></i></div>`;
     return `<div class="srow"><span class="score num" aria-label="${x.score} 分">${x.score}</span>
-     ${subs?`<div class="subs">${sb('正確性',x.accuracy)}${sb('完整度',x.coverage)}${sb('自己的話',x.own_words)}</div>`:''}
-     ${appeal?ui.button('這題批改不對',{id:'apb',kind:'ghost'}):''}</div>`;
+     ${up>0?`<span class="small up">比上一次多 ${up} 分</span>`:''}
+     ${subs?`<div class="subs">${sb('正確性',x.accuracy)}${sb('完整度',x.coverage)}${sb('自己的話',x.own_words)}</div>`:''}</div>`;
   },
 
-  // the question being reviewed, collapsed; fill #fbq with textContent afterwards
-  question:(q,{label='題目'}={})=>`<details class="qd"><summary>${label}</summary><p class="q" id="fbq"></p></details>`,
+  // the question being reviewed, collapsed to its first line; fill #fbv and #fbq with textContent afterwards
+  question:(q,{label='題目'}={})=>`<details class="qd"><summary><span>${label}</span><span class="qv" id="fbv"></span></summary><p class="q" id="fbq"></p></details>`,
 
   // the learner's own answer, plus the raw dictation when voice changed it
   mine:(x,rawLabel)=>`<div class="ans" id="ya"></div>${x.voice&&x.raw&&x.raw!==x.a?`<details class="raw"><summary>${rawLabel}</summary><div class="ans" id="yr"></div></details>`:''}`,
@@ -57,8 +57,9 @@ const ui={
   list:(title,items,cls='')=>items?.length?`<h2 class="sec">${title}</h2><ul class="pts ${cls}">${items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'',
 
   // one concrete thing the answer got right; kept to a line so the way to improve stays the main part
-  good:(html='')=>`<p class="good"><b>答得好</b><span${html?'':' id="gdt"'}>${html}</span></p>`,
+  // ids: only on the feedback screen, where math is rendered by id
+  good:(x,ids=false)=>x.good?`<p class="good"><b>答得好</b><span${ids?' id="gdt"':''}>${esc(x.good)}</span></p>`:'',
 
-  // the one thing to fix first
-  gap:(html='')=>`<section class="gap"><h3>先補這一點</h3><p${html?'':' id="gp"'}>${html}</p></section>`,
+  // the main part of the feedback: the one gap to close first, then how to close it
+  fix:(x,ids=false)=>x.gap||x.feedback?`<section class="fix"><h3>${x.gap||x.score<LOW?'怎麼改':'還可以更好'}</h3>${x.gap?`<p class="lead"${ids?' id="gp"':''}>${esc(x.gap)}</p>`:''}${x.feedback?`<p${ids?' id="fbt"':''}>${esc(x.feedback)}</p>`:''}</section>`:'',
 };
