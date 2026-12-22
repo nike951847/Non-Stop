@@ -213,7 +213,7 @@ function attachFigs(chunks){
   for(const c of chunks){
     const keys=[];
     for(const m of c.t.matchAll(RE)){const k=figKey(m[1],m[2]);if(!keys.includes(k)&&L.figs.some(f=>f.key===k))keys.push(k)}
-    c.figs=keys.slice(0,3);
+    c.figs=keys.slice(0,units(c.t)>800?5:3);
     const caps=c.figs.map(k=>L.figs.find(f=>f.key===k).cap).filter(Boolean);
     if(caps.length)c.t+='\n\n'+caps.map(x=>'〔圖表〕'+x).join('\n');
   }

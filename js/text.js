@@ -50,15 +50,86 @@ function makeChunks(blocks,target,count=units){
   if(cur){if(out.length&&cur.u<target*.3){const l=out[out.length-1];l.t=joinPiece(l.t,cur.t,true);l.u+=cur.u;cur.pages.forEach(p=>l.pages.includes(p)||l.pages.push(p));cur.segs.forEach(g=>addSeg(l,g))}else out.push(cur)}
   return out.map(c=>c.segs.length?{t:c.t,pages:c.pages,segs:c.segs}:{t:c.t,pages:c.pages});
 }
+/* ---------- time first: the sitting decides how big the chunks are ---------- */
+const readSecs=c=>clamp(Math.round(units(c.t)/10)+10*(c.figs?.length||0),READ,180);
+// answering, grading, feedback and the usual share of follow-ups, in seconds
+const askSecs=()=>{const d=D();return (d.early+d.write)/2+12+d.fu*(d.fuP??.6)*(d.fuWrite+d.reread+12)};
+const chunkEst=c=>readSecs(c)+askSecs();
+const estOf=cs=>cs.reduce((s,c)=>s+chunkEst(c),0);
+// chunk size that makes u units fit the sitting; never below the depth's own size, never too long for one question
+function planT(u){const d=D(),left=S.mins*60-u/10;return left<=0?d.max:clamp(u*askSecs()/left,d.units,d.max)}
+const planSecs=u=>u/10+Math.max(1,Math.ceil(u/planT(u)))*askSecs();
 function buildChunks(){
-  const target=D().units;
+  const d=D();let t=d.units,cs=chunksAt(t);
+  if(estOf(cs)<=S.mins*60)return cs;
+  t=planT(cs.reduce((s,c)=>s+units(c.t),0));
+  for(let k=0;k<5;k++){cs=chunksAt(t);if(estOf(cs)<=S.mins*60||t>=d.max)break;t=Math.min(d.max,t*1.2)}
+  return cs;
+}
+/* sections to choose from: [{name,kind,u,app,ids}]. ids point into the block list. Without usable headings there is only the text and its appendix, or nothing */
+function secList(B,isTop,name,count=units){
+  const secs=[{name:'標題與摘要',kind:'abs',ids:[]}];
+  B.forEach((b,i)=>{
+    const l=secs[secs.length-1];
+    if(b.app){if(l.app)l.ids.push(i);else secs.push({name:'附錄',kind:'skip',app:true,ids:[i]});return}
+    if(isTop(b)&&!(secKind(name(b))==='abs'&&secs.length===1))secs.push({name:name(b).slice(0,90),kind:secKind(name(b)),ids:[i]});
+    else if(l.app)secs.push({name:'附錄後的內容',kind:'other',ids:[i]});else l.ids.push(i);
+  });
+  let out=secs.filter(s=>s.ids.length);
+  const body=out.filter(s=>!s.app);
+  if(body.length<4){const app=out.filter(s=>s.app);if(!app.length)return null;out=[{name:'正文',kind:'body',ids:body.flatMap(s=>s.ids)},{name:'附錄',kind:'skip',app:true,ids:app.flatMap(s=>s.ids)}].filter(s=>s.ids.length)}
+  const k=out.map(s=>s.kind),a=k.indexOf('intro'),r=k.indexOf('res');
+  out.forEach((s,i)=>{s.u=s.ids.reduce((n,j)=>n+count(B[j].t),0);if(s.kind==='other'&&a>=0&&i>a&&(r<0||i<r))s.kind='method'});
+  return out;
+}
+function pdfSections(){
+  const B=S.blocks;if(!B)return null;
+  const nm=b=>b.t.trim(),tops=S.layout?B.filter(b=>b.h&&!b.app&&headLevel(nm(b))===1):[];
+  // numbered papers: headings count up in one style, so a line of code or a footnote that starts with a number is not one
+  const dot=/^(\d+|[IVX]+)\.\s+\S/,any=/^(\d+|[IVX]+)\.?\s+\S/,re=tops.filter(b=>dot.test(nm(b))).length>=3?dot:any,strict=tops.filter(b=>re.test(nm(b))).length>=3;
+  const R={I:1,V:5,X:10},val=x=>/\d/.test(x)?+x:[...x].reduce((n,c,i)=>n+(R[c]<(R[x[i+1]]||0)?-R[c]:R[c]),0);let last=0;
+  const T=new Set(tops.filter(b=>{
+    if(!strict)return true;
+    const m=nm(b).match(re);if(!m)return ['abs','concl','skip'].includes(secKind(nm(b)));
+    const v=val(m[1]);if(v<=last||v>last+2)return false;last=v;return true;
+  }));
+  return secList(B,b=>T.has(b),nm);
+}
+// plain text has no headings to go by, only the appendix after the references
+function textSections(){
+  const all=cutRefs(S.text||'',false),body=cutRefs(S.text||'',true),a=units(all)-units(body);
+  return a>8?[{name:'正文',kind:'body',u:units(body),ids:[0]},{name:'附錄',kind:'skip',app:true,u:a,ids:[1]}]:null;
+}
+const isMdText=()=>S.md||isMd(S.text);
+const sections=()=>S.blocks?pdfSections():isMdText()?mdSections(S.text):textSections();
+/* which of them are read. Appendices and acknowledgements are off until chosen. A close reading starts with the method, as much of it as fits the sitting */
+function secOn(L){
+  if(!L)return null;
+  const sig=S.depth+'|'+L.map(s=>s.name+s.u).join('|');
+  if(S.sel?.sig===sig)return S.sel.on;
+  let on=L.map(s=>!s.app&&s.kind!=='skip');
+  if(S.depth==='deep'&&L.length>2){
+    const cand=L.some(s=>s.kind==='method')?L.map(s=>s.kind==='method'):on;let u=0,full=false;
+    on=L.map((s,i)=>{if(!cand[i]||full)return false;if(u&&planSecs(u+s.u)>S.mins*60+PAUSE_SLACK){full=true;return false}u+=s.u;return true});
+  }
+  return on;
+}
+// chosen blocks in reading order, cut wherever something was left out, so no chunk jumps over a gap
+function pickRuns(B,L){
+  const on=secOn(L);if(!on)return [B];
+  const keep=new Set(L.flatMap((s,i)=>on[i]?s.ids:[])),runs=[];
+  B.forEach((b,i)=>{if(!keep.has(i))return;if(i&&keep.has(i-1)&&runs.length)runs[runs.length-1].push(b);else runs.push([b])});
+  return runs;
+}
+function chunksAt(target){
   if(S.blocks){
-    const BL=S.depth==='skim'?S.blocks.filter(b=>!b.app):S.blocks;   // skimming leaves appendices out
+    const skim=S.depth==='skim',runs=skim?[S.blocks.filter(b=>!b.app)]:pickRuns(S.blocks,pdfSections());   // skimming leaves appendices out
     const isPdf=S.file?.kind==='pdf';
     if(S.perPage){
-      const maxP=D().pages,out=[];let cur=null;
+      // at most four pages: more images than that are not sent
+      const maxP=Math.min(4,Math.max(D().pages,Math.round(D().pages*target/D().units))),out=[];let cur=null;
       const flush=()=>{if(cur){out.push({t:cur.t,pages:cur.pages});cur=null}};
-      for(const b of BL){
+      for(const b of runs.flat()){
         const u=units(b.t);
         if(u<8&&!isPdf)continue;
         if(u>target*2){flush();out.push(...makeChunks([b],target));continue}
@@ -70,12 +141,15 @@ function buildChunks(){
       }
       flush();return out;
     }
-    if(S.layout&&S.depth==='skim'){const sk=skimChunks(target);if(sk)return sk}
-    if(S.layout)return attachFigs(makeChunks(BL.filter(b=>units(b.t)>=2),target));
-    return makeChunks(BL.filter(b=>units(b.t)>=8),target);
+    if(S.layout&&skim){const sk=skimChunks(target);if(sk)return sk}
+    const min=S.layout?2:8,out=runs.flatMap(r=>makeChunks(r.filter(b=>units(b.t)>=min),target));
+    return S.layout?attachFigs(out):out;
   }
-  if(S.md||isMd(S.text))return mdChunks(S.text,target);
-  const blocks=cutRefs(S.text||'',S.depth==='skim').split(/\n\s*\n/).map(t=>({t:clean(t),p:null})).filter(b=>b.t);
+  if(isMdText())return mdChunks(S.text,target);
+  const app=S.depth!=='skim'&&!!secOn(textSections())?.[1];
+  let txt=cutRefs(S.text||'',!app);
+  if(app&&!secOn(textSections())[0]){const body=new Set(cutRefs(S.text||'',true).split('\n'));txt=txt.split('\n').filter(l=>!l.trim()||!body.has(l)).join('\n')}
+  const blocks=txt.split(/\n\s*\n/).map(t=>({t:clean(t),p:null})).filter(b=>b.t);
   return makeChunks(blocks,target);
 }
 
@@ -163,5 +237,5 @@ function skimChunks(target){
   }
   return out;
 }
-const readSec=i=>{const c=S.chunks[i];if(!c?.stage)return READ;return clamp(Math.round(units(c.t)/10)+10*(c.figs?.length||0),30,90)};
+const readSec=i=>{const c=S.chunks[i];return c?readSecs(c):READ};
 const stageTag=c=>c?.stage?'・'+STAGES[c.stage]:'';

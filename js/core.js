@@ -11,11 +11,11 @@ const PDFW='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.mi
 const JSZ='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
 const DEPTH={
-  skim:{name:'略讀',ds:'論文只讀骨架:摘要、引言重點、問題定義、方法骨架、主要結果、結論,圖表也考;簡報照順序大段讀・寫 90 秒(30 秒後可提早交)・低於 50 分(主旨沒抓到)才追問 1 次',units:650,pages:4,write:90,early:30,fu:1,fuWrite:60,fuEarly:23,fuP:.25,reread:0,thresh:50,
+  skim:{name:'略讀',ds:'論文只讀骨架:摘要、引言重點、問題定義、方法骨架、主要結果、結論,圖表也考;簡報照順序大段讀・寫 90 秒(30 秒後可提早交)・低於 50 分(主旨沒抓到)才追問 1 次',units:650,max:1600,pages:4,write:90,early:30,fu:1,fuWrite:60,fuEarly:23,fuP:.25,reread:0,thresh:50,
     guide:'只要抓住主旨,以及這段為什麼重要',rubric:'抓到主旨與重要性就可以給 80 分以上,不要求細節或機制'},
-  normal:{name:'正常',ds:'說出核心機制・寫 2 分鐘(45 秒後可提早交)・答不好追問 1 次',units:360,pages:2,write:120,early:45,fu:1,fuWrite:90,fuEarly:30,reread:0,thresh:80,
+  normal:{name:'正常',ds:'說出核心機制・寫 2 分鐘(45 秒後可提早交)・答不好追問 1 次',units:360,max:1500,pages:2,write:120,early:45,fu:1,fuWrite:90,fuEarly:30,reread:0,thresh:80,
     guide:'主旨,以及支撐它的關鍵機制或論證',rubric:'主旨正確、說到關鍵機制或論證,且是用自己的話;漏掉關鍵機制最多 70 分'},
-  deep:{name:'精讀',ds:'小段落,機制、前提、限制都要講・寫 2 分半(1 分鐘後可提早交)・最多追問 2 次',units:200,pages:1,write:150,early:60,fu:2,fuWrite:120,fuEarly:45,reread:0,thresh:90,
+  deep:{name:'精讀',ds:'細讀重點章節,機制、前提、限制都要講・寫 2 分半(1 分鐘後可提早交)・最多追問 2 次',units:360,max:800,pages:1,write:150,early:60,fu:2,fuWrite:120,fuEarly:45,reread:0,thresh:90,
     guide:'機制與因果、前提假設、限制,以及和前文的關係;細節也重要',rubric:'要說明機制與因果、指出前提或限制、最好能舉例或類比;只是複述原文用語不超過 70 分'}
 };
 const SAMPLE=`多數學生複習時會重讀課本或畫重點,因為讀第二遍時內容看起來很熟悉,讓人覺得自己已經學會了。然而「熟悉」和「能回想起來」是兩件不同的事。認知心理學把主動從記憶中提取資訊的練習稱為檢索練習(retrieval practice),而許多研究指出,檢索本身就是一種強化記憶的學習活動,而不只是檢查有沒有學會的工具。
@@ -26,14 +26,16 @@ const SAMPLE=`多數學生複習時會重讀課本或畫重點,因為讀第二�
 
 不過,難度必須在可以克服的範圍內。如果材料完全沒讀懂,硬要回想只會帶來挫折與錯誤的記憶。所以實務上常搭配回饋:回想之後對照原文,找出遺漏或誤解,再試一次。費曼學習法的流程——讀、用自己的話解釋、找出卡住的地方、回頭補齊——本質上就是「檢索加回饋」的循環。`;
 
-const blank=()=>({phase:'setup',sid:'',depth:'normal',title:'',text:'',md:false,file:null,blocks:null,perPage:false,layout:null,chunks:[],verdict:null,recall:null,pending:null,prior:null,bg:null,work:0,brk:true,idx:0,res:[],wipes:0,saves:0,lapses:0,away:0,idle:0,guard:true,spent:0,chars:0,streak:0,best:0,cw:false,ms:'',chat:{},expl:{},explain:true,voice:false,...prefs()});
+const MINS=[30,45,60];   // minutes for one sitting
+const SRC_MAX=9000;       // characters of a chunk that Claude reads
+const blank=()=>({phase:'setup',sid:'',depth:'normal',mins:60,sess:0,sel:null,title:'',text:'',md:false,file:null,blocks:null,perPage:false,layout:null,chunks:[],verdict:null,recall:null,pending:null,prior:null,bg:null,work:0,brk:true,idx:0,res:[],wipes:0,saves:0,lapses:0,away:0,idle:0,guard:true,spent:0,chars:0,streak:0,best:0,cw:false,ms:'',chat:{},expl:{},explain:true,voice:false,...prefs()});
 let S=blank();
 let PDF=null, T=null, W=null, qp={}, gradeCtl=null, quitArm=-1e9;
 const D=()=>DEPTH[S.depth];
 
 /* ---------- storage ---------- */
-function prefs(){try{const o=JSON.parse(localStorage.getItem('feynman-read-prefs')||'{}');return{...(DEPTH[o.depth]?{depth:o.depth}:{}),...(typeof o.explain==='boolean'?{explain:o.explain}:{}),...(typeof o.voice==='boolean'?{voice:o.voice}:{}),...(typeof o.brk==='boolean'?{brk:o.brk}:{}),...(typeof o.guard==='boolean'?{guard:o.guard}:{})}}catch{return{}}}
-function savePrefs(){try{localStorage.setItem('feynman-read-prefs',JSON.stringify({depth:S.depth,explain:S.explain,voice:S.voice,brk:S.brk,guard:S.guard}))}catch{}}
+function prefs(){try{const o=JSON.parse(localStorage.getItem('feynman-read-prefs')||'{}');return{...(DEPTH[o.depth]?{depth:o.depth}:{}),...(MINS.includes(o.mins)?{mins:o.mins}:{}),...(typeof o.explain==='boolean'?{explain:o.explain}:{}),...(typeof o.voice==='boolean'?{voice:o.voice}:{}),...(typeof o.brk==='boolean'?{brk:o.brk}:{}),...(typeof o.guard==='boolean'?{guard:o.guard}:{})}}catch{return{}}}
+function savePrefs(){try{localStorage.setItem('feynman-read-prefs',JSON.stringify({depth:S.depth,mins:S.mins,explain:S.explain,voice:S.voice,brk:S.brk,guard:S.guard}))}catch{}}
 // a finished summary moves to LAST so it can be opened again. viewing = LAST was opened from the start screen, so KEY may hold another reading
 let viewing=false;
 // pending: an answer that was handed in but has no grade yet. n = rounds that chunk had then, so a graded one no longer counts

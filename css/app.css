@@ -398,3 +398,10 @@ a.btn{display:inline-flex;align-items:center;min-height:var(--tap);border:1px so
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{transition:none!important;animation:none!important}
 }
+
+/* sections to read, on the start screen */
+.secs{margin:var(--s-3) 0}
+.secs summary{font-weight:700;padding:var(--s-2) 0}
+.secs .sn{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.secs .num{flex:none}
+.secs .chk{margin:0}

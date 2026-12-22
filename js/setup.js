@@ -32,16 +32,18 @@ function renderSetup(){
   if(last&&!last.sid){last.sid=newId();keepNotes(last);try{localStorage.setItem(LAST,JSON.stringify(last))}catch{}}   // summary from before records existed
   $('#main').innerHTML=`<div class="wrap narrow">
   <h1>讀一段,講一段</h1>
-  <p class="lede">每段先讀 ${READ} 秒,再看著原文、用自己的話回答 Claude 的問題;看不懂可以隨時問 Claude。開始寫就不能停,停 ${GRACE} 秒文字就清空(語音模式 ${VGRACE} 秒),馬上再打 ${BACK_N} 個字才會回來。只能往前,不能跳段。</p>
+  <p class="lede">先選這次要讀多久,文章會切成讀得完的段落。每段先讀,再看著原文、用自己的話回答 Claude 的問題;看不懂可以隨時問 Claude。開始寫就不能停,停 ${GRACE} 秒文字就清空(語音模式 ${VGRACE} 秒),馬上再打 ${BACK_N} 個字才會回來。只能往前,不能跳段。</p>
   ${saved?`<div class="file"><b>上次讀到:${esc(saved.title||'未命名')}・第 ${saved.idx+1}/${saved.chunks.length} 段</b>${saved.file?.kind==='pdf'?`<button id="resume" class="go">繼續</button><button id="repdf">重新選 PDF 繼續</button><input id="fi2" type="file" accept=".pdf,application/pdf" hidden>`:'<button id="resume" class="go">繼續</button>'}<button id="drop" class="ghost">捨棄</button></div>`:''}
   <div id="rvbox"></div>
-  <div class="seg" role="radiogroup" aria-label="閱讀深度">${Object.entries(DEPTH).map(([k,d])=>`<button role="radio" data-k="${k}" aria-checked="${S.depth===k}">${d.name}</button>`).join('')}</div>
+  <div class="seg" id="mseg" role="radiogroup" aria-label="這次讀多久">${MINS.map(m=>`<button role="radio" data-m="${m}" aria-checked="${S.mins===m}">${m} 分鐘</button>`).join('')}</div>
+  <div class="seg" id="dseg" role="radiogroup" aria-label="閱讀深度">${Object.entries(DEPTH).map(([k,d])=>`<button role="radio" data-k="${k}" aria-checked="${S.depth===k}">${d.name}</button>`).join('')}</div>
   <p class="small" id="dds">${D().ds}</p>
   <div id="queue"></div>
   ${last?`<div class="file"><b>上次的總結:${esc(last.title||'未命名')}</b>${nextOpen(last)>=0?`<button id="olon">${goOnText(last)}</button>`:''}<button id="olast">打開總結</button><button id="dlast" class="ghost">刪除</button></div>`:''}
   ${S.file?`<div class="file"><b>${esc(S.file.name)}</b><span class="small">${esc(S.file.info)}</span><button id="rmfile" class="ghost">移除</button></div>`
    :`<textarea id="src" spellcheck="false" placeholder="貼上文章、網頁內容、Markdown 或 HTML,也可以把檔案拖進來。">${esc(S.text)}</textarea><p class="small hint" id="uh" aria-live="polite" hidden></p>`}
   <div class="row actions tight"><button id="pick">選檔案</button>${S.file?'':'<button id="demo" class="ghost">放範例試試</button>'}<span class="small" id="busy">${FILE_KINDS}</span><input id="fi" type="file" multiple accept=".pdf,.pptx,.txt,.md,.markdown,.html,.htm,application/pdf" hidden></div>
+  <div id="secs"></div>
   <label class="row chk nowrap"><input id="exo" type="checkbox" ${S.explain?'checked':''}> 每段附上 Claude 的解釋(Opus,中文簡明寫法)</label>
   <label class="row chk nowrap"><input id="vo0" type="checkbox" ${S.voice?'checked':''}> 語音模式:用系統聽寫回答,自動轉繁體並校正術語</label>
   <label class="row chk nowrap"><input id="bk0" type="checkbox" ${S.brk?'checked':''}> 每專心 20 分鐘,休息 60 秒(不離開頁面)</label>
@@ -54,7 +56,8 @@ function renderSetup(){
   const on=(id,ev,fn)=>{const el=$(id);if(el)el.addEventListener(ev,fn)};
   on('#src','input',e=>{S.text=e.target.value;S.prior=null;if(!S.text.trim()){S.title='';S.md=false;if(QL.find(x=>x.id===qid)?.kind!=='url')qid=null}updEst()});
   on('#src','paste',e=>takeClip(e,e.clipboardData));
-  document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{S.depth=b.dataset.k;document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-checked',x===b));$('#dds').textContent=D().ds;savePrefs();updEst();qTimes()});
+  document.querySelectorAll('#mseg button').forEach(b=>b.onclick=()=>{S.mins=+b.dataset.m;document.querySelectorAll('#mseg button').forEach(x=>x.setAttribute('aria-checked',x===b));savePrefs();updEst();qTimes()});
+  document.querySelectorAll('#dseg button').forEach(b=>b.onclick=()=>{S.depth=b.dataset.k;document.querySelectorAll('#dseg button').forEach(x=>x.setAttribute('aria-checked',x===b));$('#dds').textContent=D().ds;savePrefs();updEst();qTimes()});
   on('#exo','change',e=>{S.explain=e.target.checked;savePrefs()});
   on('#bk0','change',e=>{S.brk=e.target.checked;savePrefs()});
   on('#gd0','change',e=>{S.guard=e.target.checked;savePrefs()});
@@ -87,18 +90,36 @@ function renderSetup(){
   }
   updEst();
 }
-const chunkSecs=stage=>{const d=D();return (stage?60:READ)+(d.early+d.write)/2+12+d.fu*(d.fuP??.6)*(d.fuWrite+d.reread+12)};
+const minText=s=>Math.max(1,Math.round(s/60));
+// longer than one sitting: says so before the reading starts
+const sitText=s=>`約 ${minText(s)} 分鐘${s>S.mins*60+PAUSE_SLACK?`・分 ${Math.ceil((s-PAUSE_SLACK)/60/S.mins)} 次讀`:''}`;
+let secOpen=null;   // null: open for a close reading only
+function showSecs(L){
+  const el=$('#secs');if(!el)return;
+  if(!L||S.depth==='skim'){el.innerHTML='';el.dataset.sig='';return}
+  const on=secOn(L),sig=S.depth+L.map(s=>s.name+s.u).join('|'),t=planT(L.reduce((n,s,i)=>n+(on[i]?s.u:0),0)),mins=s=>`${minText(s.u/10+s.u/t*askSecs())} 分`;
+  if(el.dataset.sig!==sig){
+    el.dataset.sig=sig;
+    el.innerHTML=`<details class="secs"${secOpen??S.depth==='deep'?' open':''}><summary></summary>${L.map((s,i)=>`<label class="row chk nowrap"><input type="checkbox" data-i="${i}"><span class="sn">${esc(s.name)}</span><span class="small num"></span></label>`).join('')}</details>`;
+    el.querySelector('summary').onclick=()=>{secOpen=!el.firstChild.open};
+    el.querySelectorAll('input').forEach(x=>x.onchange=()=>{const now=[...secOn(L)];now[+x.dataset.i]=x.checked;S.sel={sig:S.depth+'|'+L.map(s=>s.name+s.u).join('|'),on:now};updEst()});
+  }
+  const off=L.filter((s,i)=>!on[i]&&s.app).length;
+  el.querySelector('summary').textContent=`要讀的章節:${on.filter(Boolean).length} / ${L.length}${off?'(不含附錄)':''}`;
+  el.querySelectorAll('label').forEach((l,i)=>{l.firstChild.checked=on[i];l.lastChild.textContent=mins(L[i])});
+}
 function updEst(){
   const el=$('#est');if(!el)return;
   const uh=$('#uh'),url=S.file?'':urlHint(S.text);if(uh){uh.innerHTML=url;uh.hidden=!url}
-  const ch=url?[]:buildChunks(),n=ch.length,per=chunkSecs(ch[0]?.stage);
+  const ch=url?[]:buildChunks(),n=ch.length;
+  showSecs(url?null:sections());
   if($('#keep'))$('#keep').disabled=!(n||url);
-  el.textContent=n?`共 ${n} 段・約 ${Math.max(1,Math.round(n*per/60))} 分鐘`:'';
+  el.textContent=n?`共 ${n} 段・${sitText(estOf(ch))}`:!url&&$('#secs')?.firstChild?'至少選一節':'';
   updStatus();
 }
 function updStatus(){
   const st=$('#st'),b=$('#start');if(!st||!b)return;
-  const n=$('#est')?.textContent;
+  const n=/段/.test($('#est')?.textContent||'');
   st.className='status';
   if(aiState==='wait'){st.textContent='連線 Claude 中…';b.disabled=true;return}
   if(aiState!=='on'){st.className='status bad';st.textContent=aiState==='dead'?'這個頁面沒有取得使用 Claude 的權限。重新整理頁面,在詢問時按允許。':'這個頁面要在 Claude App 或 claude.ai 裡開啟,才能出題和批改。';b.disabled=true;return}

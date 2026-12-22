@@ -12,13 +12,14 @@ async function start(){
   qStarted();
   if(!S.title&&S.chunks[0].md)S.title=mdTitle(S.text);
   if(!S.title)S.title=(S.text.trim().split('\n')[0]||'').slice(0,30);
-  S.verdict=null;S.recall=null;S.pending=null;S.work=0;S.idx=0;S.res=[];S.wipes=0;S.saves=0;S.lapses=0;S.away=0;S.idle=0;S.spent=0;S.chars=0;S.streak=0;S.best=0;S.cw=false;S.ms='';S.chat={};S.expl={};qp={};ep={};
+  S.verdict=null;S.recall=null;S.pending=null;S.work=0;S.sess=0;S.idx=0;S.res=[];S.wipes=0;S.saves=0;S.lapses=0;S.away=0;S.idle=0;S.spent=0;S.chars=0;S.streak=0;S.best=0;S.cw=false;S.ms='';S.chat={};S.expl={};qp={};ep={};
   if(!S.file){S.blocks=null;S.layout=null}
   if(S.bg?.key!==bgKey()){S.bg=null;bgP=null}
   ensureExpl(0);ensureQuestion(0).catch(()=>{}).then(()=>ensureBg());
   goRead(readSec(0));
 }
 async function resume(){
+  S.sess=0;
   if(!S.sid)S.sid=newId();
   seen=readKey(SAVER)?.n||0;
   qp={};ep={};bgP=null;if(S.bg&&!S.bg.text)S.bg=null;
@@ -102,7 +103,7 @@ function tally(){
 function nextChunk(){const ms=tally();if(ms&&!(S.idx+1<S.chunks.length&&S.brk&&(S.work||0)>=BREAK_AFTER))milestone(ms);else S.ms=ms;
   // chunks another tab has already answered are passed over
   while(S.idx+1<S.chunks.length&&S.res[S.idx+1]?.rounds?.length)S.idx++;
-  if(S.idx+1>=S.chunks.length){canRecall()?goRecall():goDone()}else if(S.brk&&(S.work||0)>=BREAK_AFTER)goBreak();else{S.idx++;goRead(readSec(S.idx))}}
+  if(S.idx+1>=S.chunks.length){canRecall()?goRecall():goDone()}else if(sittingOver())goPause();else if(S.brk&&(S.work||0)>=BREAK_AFTER)goBreak();else{S.idx++;goRead(readSec(S.idx))}}
 async function renderPages(pages){
   const box=$('#pg');if(!box||!PDF)return;
   for(const p of pages.slice(0,4)){if(!box.isConnected)return;try{await zoomPage(box,p,S.idx)}catch(e){console.error(e)}}

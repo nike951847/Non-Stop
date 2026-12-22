@@ -18,6 +18,26 @@ function goBreak(){
   T={kind:'break',t0:now(),dur:BREAK*1000};
   $('#bskip').onclick=()=>{T=null;S.ms='';S.idx++;goRead(readSec(S.idx))};
 }
+/* ---------- end of the sitting: stop between two chunks, never in the middle, and never when only a little is left ---------- */
+const PAUSE_SLACK=8*60, MORE=15;
+function sittingOver(){
+  const rest=S.chunks.slice(S.idx+1).filter((c,k)=>!S.res[S.idx+1+k]?.rounds?.length),left=S.mins*60-(S.sess||0)/1000;
+  return rest.length>0&&estOf(rest)>PAUSE_SLACK&&left<chunkEst(rest[0])/2;
+}
+function goPause(){
+  const did=S.idx+1,n=S.chunks.length,m=Math.max(1,Math.round((S.sess||0)/60000));
+  S.idx++;S.phase='pause';S.ms='';S.work=0;T=null;save();pips();
+  $('#main').innerHTML=`<div class="wrap narrow">
+   <p class="small">這次讀了 ${m} 分鐘</p>
+   <h1>時間到,今天到這裡</h1>
+   <p class="lede">讀完第 ${did} 段,還有 ${n-did} 段,約 ${Math.round(estOf(S.chunks.slice(did))/60)} 分鐘。進度已經存好,下次打開從第 ${did+1} 段接著讀,不扣分。</p>
+   ${ui.actions(`${ui.button('收工,回首頁',{id:'phome',kind:'go'})}${ui.button(`再讀 ${MORE} 分鐘`,{id:'pmore'})}${ui.button('直接看總結',{id:'pdone',kind:'ghost'})}`)}
+  </div>`;
+  $('#main').scrollTop=0;
+  $('#phome').onclick=()=>{S=blank();PDF=null;renderSetup()};$('#phome').focus();
+  $('#pmore').onclick=()=>{S.sess=(S.mins-MORE)*60e3;goRead(readSec(S.idx))};
+  $('#pdone').onclick=goDone;
+}
 function goWarm(){
   S.phase='warm';S.ms='';save();pips();
   const i=S.idx;

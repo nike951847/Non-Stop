@@ -60,7 +60,7 @@ ${bgBlock()}
 本段要求:${explLimits(c)}
 ${prev?'前面段落:\n'+prev+'\n\n':''}本段原文:
 """
-${forAI(c).slice(0,6000)||NOTEXT}
+${forAI(c).slice(0,SRC_MAX)||NOTEXT}
 """`;
 }
 function exHTML(open=true){return (S.explain?`<details class="ex"${open?' open':''}>`+'<summary>Claude 的解釋</summary><div id="ex" class="ext"></div></details>':'')}

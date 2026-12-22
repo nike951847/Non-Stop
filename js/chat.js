@@ -51,7 +51,7 @@ ${doc&&doc!==forAI(c).trim()?`\n全文(供查前後文的定義、符號和引�
 ${r?.rounds?.length?'學習者剛才的問答:\n'+r.rounds.map(x=>`問:${x.q}\n答:${cut(x.a,400)||'(空白)'}\n回饋:${x.feedback}`).join('\n')+'\n':''}${prev?'前面段落:\n'+prev+'\n':''}
 本段原文:
 """
-${forAI(c).slice(0,6000)||NOTEXT}
+${forAI(c).slice(0,SRC_MAX)||NOTEXT}
 """`;
 }
 async function askClaude(q){

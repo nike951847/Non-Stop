@@ -29,7 +29,7 @@ function showRead(){const rem=Math.max(0,T.dur-readUsed());$('#cd').textContent=
 function readState(){const s=$('#rs');if(s)s.textContent=T.paused?'暫停':'閱讀';$('.rbar')?.classList.toggle('hold',!!T.paused)}
 function tick(){
   const t=now(),dt=Math.min(1000,t-lastTick);lastTick=t;
-  if(['read','write','grade','fb'].includes(S.phase)&&!document.hidden)S.work=(S.work||0)+dt;
+  if(['read','write','grade','fb'].includes(S.phase)&&!document.hidden){S.work=(S.work||0)+dt;S.sess=(S.sess||0)+dt}
   if(!T)return;
   if(T.kind==='break'||T.kind==='warm'){
     const rem=Math.max(0,T.dur-(t-T.t0));

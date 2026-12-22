@@ -25,7 +25,7 @@ window.addEventListener('focus',catchUp);
 qLoad().then(qProbe);
 logMove().catch(e=>console.warn(e)).then(logLoad);
 function boot(data){
-  if(data?.chunks?.length&&['read','write','grade','fb','prep','recall','rgrade','rfb','break','warm'].includes(data.phase)){Object.assign(S,data);resume();return}
+  if(data?.chunks?.length&&['read','write','grade','fb','prep','recall','rgrade','rfb','break','warm','pause'].includes(data.phase)){Object.assign(S,data);resume();return}
   renderSetup();
 }
 window.claude?.hot?.snapshot?.(()=>S);

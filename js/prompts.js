@@ -39,7 +39,7 @@ ${c.md&&/!\[/.test(c.t)?'本段是 Markdown,「![說明]()」代表原文有一�
 文件標題:${S.title||'(未命名)'}
 ${bgBlock()}${prev?'前面段落已經問過的題目與要點:\n'+prev+'\n\n':''}本段原文:
 """
-${forAI(c).slice(0,6000)||NOTEXT}
+${forAI(c).slice(0,SRC_MAX)||NOTEXT}
 """`;
 }
 function gPrompt(i,q,a,left,voice){
@@ -53,7 +53,7 @@ function gPrompt(i,q,a,left,voice){
 ${bgBlock()}
 本段原文:
 """
-${forAI(c).slice(0,6000)||NOTEXT}
+${forAI(c).slice(0,SRC_MAX)||NOTEXT}
 """
 本段關鍵要點:${(r.points||[]).join(';')}
 ${pr?'\n學習者之前略讀這篇時寫過的內容(背景,不評分;略讀時已經正確寫過的視為已經理解):\n'+pr+'\n':''}${prev?'\n前面段落的題目與學習者寫過的內容(背景,不評分):\n'+prev+'\n':''}${hist?'\n本段之前幾輪的問答:\n'+hist+'\n':''}

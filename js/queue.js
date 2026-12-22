@@ -85,7 +85,7 @@ async function pdfTitle(doc){
 }
 
 /* ---------- start screen ---------- */
-const qInfo=x=>x.kind==='url'?'只有連結,還沒有內容':x.err?'這個檔案打不開':`${D().name}・`+(x.kind==='text'?`約 ${Math.max(1,Math.round(Math.ceil(x.u/D().units)*chunkSecs()/60))} 分鐘`:x.kind==='pptx'?'PPTX':x.pages?`PDF ${x.pages} 頁`:'PDF');
+const qInfo=x=>x.kind==='url'?'只有連結,還沒有內容':x.err?'這個檔案打不開':`${D().name}・`+(x.kind==='text'?sitText(planSecs(x.u)):x.kind==='pptx'?'PPTX':x.pages?`PDF ${x.pages} 頁`:'PDF');
 const qActs=(x,top)=>`${x.kind==='url'?`<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">打開連結</a>${ui.button('貼上內容',{kind:'qp'})}`:ui.button('開始',{kind:top?'qo go':'qo'})}${top&&QL.length>1?ui.button('換一篇',{kind:'qn ghost'}):''}${ui.button('刪除',{kind:'qd ghost'})}`;
 function queueHTML(){
   if(!QL.length)return '';

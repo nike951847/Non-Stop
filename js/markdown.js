@@ -101,17 +101,32 @@ function mdParts(b,target){
   return out.map(x=>({t:[...head,...x,...foot].join('\n'),p:null,whole:true,md:true}));
 }
 const MDREFS=/^(references|bibliography|參考文獻|参考文献|引用文獻)$/i;
-function mdChunks(text,target){
-  let B=mdBlocks(mdPrep(text));
+// blocks without the reference list; what an appendix heading starts is marked
+function mdBody(text){
+  const B=mdBlocks(mdPrep(text));let refAt=-1;
   // the reference list goes; what comes after it (appendices) stays
   const bold=b=>b.k==='p'&&/^\*\*[^*\n]+\*\*$/.test(b.t.trim()),name=b=>(b.k==='h'?b.body:bold(b)?b.t:'').replace(/[*_:]/g,'').replace(/^\s*([\d.]+|[ivx]+\.)\s*/i,'').trim();
   for(let i=B.length-1;i>0;i--){
     if(!MDREFS.test(name(B[i])))continue;
     let e=i+1;while(e<B.length&&!(B[e].k==='h'?B[i].k!=='h'||B[e].n<=B[i].n:B[i].k!=='h'&&bold(B[e])))e++;
     const years=(B.slice(i+1,e).map(b=>b.t).join('\n').match(/\b(19|20)\d{2}\b/g)||[]).length;
-    if(i>B.length*.4||years>=3)B.splice(i,e-i);
+    if(i>B.length*.4||years>=3){B.splice(i,e-i);refAt=i}
   }
-  if(S.depth==='skim'){const sk=mdSkim(B,target);if(sk)return sk}
+  const plain=b=>mdPlain(b.body||b.t),a=B.findIndex((b,i)=>b.k==='h'&&(/^(appendix|appendices|supplementa|附錄|附录|補充資料|補充材料)/i.test(plain(b))||refAt>=0&&i>=refAt&&(isApp(plain(b))||isAppLetter(plain(b)))));
+  if(a>0)for(let i=a;i<B.length;i++)B[i].app=1;
+  return B;
+}
+// sections are the headings at the level of the introduction, or the highest level used at least three times
+function mdSections(text,B=mdBody(text)){
+  const H=B.filter(b=>b.k==='h'&&!b.app),intro=H.find(b=>secKind(mdPlain(b.body))==='intro'),n=intro?intro.n:[1,2,3,4].find(k=>H.filter(b=>b.n===k).length>=3);
+  return secList(B,b=>b.k==='h'&&b.n===n,b=>mdPlain(b.body||b.t),mdUnits);
+}
+function mdChunks(text,target){
+  const all=mdBody(text);
+  if(S.depth==='skim'){const B=all.filter(b=>!b.app),sk=mdSkim(B,target);return sk||mdRun(B,target)}
+  return pickRuns(all,mdSections(text,all)).flatMap(r=>mdRun(r,target));
+}
+function mdRun(B,target){
   const list=[];
   for(const b of B){
     if(b.k==='list'&&mdUnits(b.t)>target*.6)listItems(b).forEach(x=>list.push({t:x.src.join('\n').trimEnd(),p:null,whole:true}));

@@ -73,7 +73,7 @@ function storeWarn(k,on){
 
 // back in a tab that was left open: go on from where the other tab got to. Never during writing or grading
 function catchUp(){
-  if(document.hidden||viewing||W||chatCtl||!['read','fb','break','warm','rfb'].includes(S.phase)||!behind())return;
+  if(document.hidden||viewing||W||chatCtl||!['read','fb','break','warm','pause','rfb'].includes(S.phase)||!behind())return;
   const o=stored(S.sid);if(!o)return;
   if(o.phase==='done'){S=blank();PDF=null;T=null;renderSetup();toast('這份已經在另一個分頁結束了');return}
   gradeCtl?.abort();T=null;Object.assign(S,o);toast('已接上另一個分頁的進度');resume();
