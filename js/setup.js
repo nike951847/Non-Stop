@@ -94,6 +94,12 @@ const minText=s=>Math.max(1,Math.round(s/60));
 // longer than one sitting: says so before the reading starts
 const sitText=s=>`約 ${minText(s)} 分鐘${s>S.mins*60+PAUSE_SLACK?`・分 ${Math.ceil((s-PAUSE_SLACK)/60/S.mins)} 次讀`:''}`;
 let secOpen=null;   // null: open for a close reading only
+// the start screen with the sections unfolded and in view
+function chooseSecs(){
+  secOpen=true;renderSetup();secOpen=null;
+  const el=$('#secs');if(!el?.firstChild)return;
+  el.scrollIntoView({block:'start'});el.querySelector('summary').focus({preventScroll:true});
+}
 function showSecs(L){
   const el=$('#secs');if(!el)return;
   if(!L||S.depth==='skim'){el.innerHTML='';el.dataset.sig='';return}

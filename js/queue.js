@@ -90,7 +90,8 @@ const qActs=(x,top)=>`${x.kind==='url'?`<a class="btn" href="${esc(x.url)}" targ
 function queueHTML(){
   if(!QL.length)return '';
   // a reading in progress comes first; then the whole list stays folded
-  const top=loadSaved()?null:QL.find(x=>x.kind!=='url'&&!x.err)||QL[0],rest=QL.filter(x=>x!==top);
+  const open=S.file||S.text?.trim()?QL.find(x=>x.id===qid):null,L=QL.filter(x=>x!==open);   // already open below
+  const top=loadSaved()?null:L.find(x=>x.kind!=='url'&&!x.err)||L[0],rest=QL.filter(x=>x!==top&&x!==open);
   return (top?`<div class="file next" data-q="${esc(top.id)}"><p class="small">下一篇</p><b>${esc(top.title)}</b><span class="small qi">${esc(qInfo(top))}</span><div class="row">${qActs(top,true)}</div></div>`:'')
     +(rest.length?`<details class="qrest"${qOpenAll?' open':''}><summary>${top?`還有 ${rest.length} 篇待讀`:`待讀 ${rest.length} 篇`}</summary>${rest.map(x=>`<div class="qrow" data-q="${esc(x.id)}"><b>${esc(x.title)}</b><span class="small qi">${esc(qInfo(x))}</span><div class="row">${qActs(x)}</div></div>`).join('')}</details>`:'');
 }
@@ -119,6 +120,8 @@ async function qOpen(x){
     if(x.pages&&x.title&&!S.layout?.meta?.title)S.title=x.title;
   }else{S.text=b.text;S.md=b.md;S.title=x.title}
   qid=x.id;
+  // with sections to choose from, choose first; the item stays in the list until the reading starts
+  if(S.depth!=='skim'&&sections()){chooseSecs();$('#start').onclick=start;return}   // replacing the reading in progress was confirmed already
   if(aiState==='on'&&buildChunks().length)start();else renderSetup();
 }
 // reading has started: the item leaves the list once its PDF is safely stored with the reading
