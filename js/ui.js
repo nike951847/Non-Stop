@@ -54,11 +54,17 @@ const ui={
   mine:(x,rawLabel)=>`<div class="ans" id="ya"></div>${x.voice&&x.raw&&x.raw!==x.a?`<details class="raw"><summary>${rawLabel}</summary><div class="ans" id="yr"></div></details>`:''}`,
 
   // titled bullet list; empty string when there is nothing to list
-  list:(title,items,cls='')=>items?.length?`<h2 class="sec">${title}</h2><ul class="pts ${cls}">${items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'',
+  list:(title,items,cls='')=>items?.length?`${title?`<h2 class="sec">${title}</h2>`:''}<ul class="pts ${cls}">${items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'',
 
   // one concrete thing the answer got right; kept to a line so the way to improve stays the main part
   // ids: only on the feedback screen, where math is rendered by id
   good:(x,ids=false)=>x.good?`<p class="good"><b>答得好</b><span${ids?' id="gdt"':''}>${esc(x.good)}</span></p>`:'',
+
+  // reference answers of a chunk, one per question asked; only shown when no follow-up is waiting, since they would give it away
+  refs:rounds=>{
+    const l=rounds.map((x,k)=>({t:k?`追問 ${k}`:'第一題',m:x.model})).filter(o=>o.m);
+    return l.length?`<section class="ref"><h3>參考答案</h3><p class="small">一種講法,意思對就算對。</p>${l.map(o=>`${rounds.length>1?`<p class="small rl">${o.t}</p>`:''}<p class="rt">${esc(o.m)}</p>`).join('')}</section>`:'';
+  },
 
   // the main part of the feedback: the one gap to close first, then how to close it
   fix:(x,ids=false)=>x.gap||x.feedback?`<section class="fix"><h3>${x.gap||x.score<LOW?'怎麼改':'還可以更好'}</h3>${x.gap?`<p class="lead"${ids?' id="gp"':''}>${esc(x.gap)}</p>`:''}${x.feedback?`<p${ids?' id="fbt"':''}>${esc(x.feedback)}</p>`:''}</section>`:'',

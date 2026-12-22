@@ -76,9 +76,12 @@ ${fuRule}
 - good:這個回答裡最有價值的一點,只寫一句。要具體:引用或點出學習者寫的那個想法,說明它為什麼對、抓到了什麼關鍵。這是追問輪時,有補上前一輪的缺口就優先講這個。不要寫「很棒」「不錯」「繼續加油」這類空話,不要加「但是」。只有部分正確時,就只講正確的那部分;完全沒有正確的內容就給空字串,不要硬找優點。
 - gap:本輪問題範圍內最關鍵的誤解或遺漏,一句;沒有就空字串。
 - feedback:重點放在怎麼改,一到兩句,不要再重複稱讚,也不要只重述 gap。說清楚該補哪個因果、條件或步驟,或哪句話該怎麼修正,讓學習者知道下一次怎麼講會更好。${left>0?'如果會追問,只指出方向,不要把追問的答案講出來。':''}沒有 gap 時,給一個可以講得更深或更精準的方向。語氣平實,就事論事。
-good、feedback、gap、follow_up 裡的數學式一律用 LaTeX:行內用 $...$,獨立一行用 $$...$$。不要用 Unicode 符號拼湊上下標或分數。
+最後寫 model_answer:本輪問題的參考答案,繁體中文,2 到 4 句。它不影響分數,也不是評分標準,畫面會等追問結束才給學習者看,所以可以完整回答。
+- 直接回答問題,講出關鍵的因果或步驟,用白話,像一個真的懂的人在限時內講得出來的長度;不要照抄原文,不要評論學習者的回答,也不要用「參考答案是」開頭。
+- 內容要有原文或頁面圖的根據。題目要計算或舉例時,寫出算式和結果,寫之前先驗算一次。原文沒有講到、需要推論的部分,要說明是推論。
+good、feedback、gap、follow_up、model_answer 裡的數學式一律用 LaTeX:行內用 $...$,獨立一行用 $$...$$。不要用 Unicode 符號拼湊上下標或分數。
 ${voice?`另外在 JSON 最後加 "fixed":還原後的回答。規則:只修辨識錯誤,把聽錯的術語、縮寫、方法名稱改成原文寫法(例如「T N S」「踢恩欸斯」改成「TNS」),修同音錯字、補標點,用繁體中文(台灣用語),英文術語照原文;不補充內容,不修正觀念錯誤,不改寫句子,學習者說錯的地方保持說錯;可以刪掉語助詞。
-`:''}只回 JSON,欄位依這個順序:{"score":0到100的整數,"accuracy":0到10,"coverage":0到10,"own_words":0到10,"good":"…","gap":"…","feedback":"…","follow_up":"…"${voice?',"fixed":"…"':''}}`;
+`:''}只回 JSON,欄位依這個順序:{"score":0到100的整數,"accuracy":0到10,"coverage":0到10,"own_words":0到10,"good":"…","gap":"…","feedback":"…","follow_up":"…","model_answer":"…"${voice?',"fixed":"…"':''}}`;
 }
 async function askQuestion(i){
   if(!AI)throw{code:aiState==='dead'?'not_granted':'upstream_error'};
@@ -103,5 +106,5 @@ async function grade(i,q,a,left,signal,voice,onText){
   const r=await askJSON(i,gPrompt(i,q,a,left,voice),{signal,cache:false,...OPUS,effort:'low',...(onText?{onText}:{})});
   if(!r||!Number.isFinite(+r.score))throw{code:'invalid_json'};
   const n=(v,m)=>v==null||!Number.isFinite(+v)?null:clamp(Math.round(+v),0,m);
-  return{score:n(r.score,100),accuracy:n(r.accuracy,10),coverage:n(r.coverage,10),own_words:n(r.own_words,10),good:String(r.good||''),feedback:String(r.feedback||''),gap:String(r.gap||''),follow_up:left>0&&+r.score<D().thresh?String(r.follow_up||''):'',...(voice&&typeof r.fixed==='string'?{fixed:r.fixed}:{})};
+  return{score:n(r.score,100),accuracy:n(r.accuracy,10),coverage:n(r.coverage,10),own_words:n(r.own_words,10),good:String(r.good||''),feedback:String(r.feedback||''),gap:String(r.gap||''),model:String(r.model_answer||''),follow_up:left>0&&+r.score<D().thresh?String(r.follow_up||''):'',...(voice&&typeof r.fixed==='string'?{fixed:r.fixed}:{})};
 }

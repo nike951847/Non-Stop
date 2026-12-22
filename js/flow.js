@@ -39,7 +39,8 @@ function srcBlock(c){
   if(visual(c))return '<div class="pages" id="pg"></div><details class="raw"><summary>抽出的文字</summary><p class="rtext" id="tx"></p></details>';
   return `<p class="rtext" id="tx"></p>${PDF&&c.pages?.length?'<div class="pages" id="pg"></div>':''}`;
 }
-function srcHTML(c){return visual(c)?`<div class="src">${srcBlock(c)}${exHTML()}</div>`:`<div class="src">${exHTML()}${srcBlock(c)}</div>`}
+// while answering, the explanation starts closed: the text is enough, and rewording the explanation is not recall
+function srcHTML(c){return visual(c)?`<div class="src">${srcBlock(c)}${exHTML(false)}</div>`:`<div class="src">${exHTML(false)}${srcBlock(c)}</div>`}
 function fillSrc(c){
   const two=!!(PDF&&c.pages?.length);
   if(c.md){
@@ -191,7 +192,7 @@ function goFb(){
   S.phase='fb';save();pips();
   const i=S.idx,r=S.res[i],d=D(),x=r.rounds[r.rounds.length-1],up=r.rounds.length>1?x.score-r.rounds[r.rounds.length-2].score:0;
   const fu=d.fu-(r.rounds.length-1)>0&&x.follow_up?x.follow_up:'';
-  const last=i===S.chunks.length-1;
+  const last=i===S.chunks.length-1,refs=fu?'':ui.refs(r.rounds);
   if(!fu){ensureQuestion(i+1).catch(()=>{});ensureExpl(i+1)}
   $('#main').innerHTML=`<div class="wrap col fbp">
    <p class="small">第 ${i+1} / ${S.chunks.length} 段・${r.rounds.length===1?'第一次回答':'追問 '+(r.rounds.length-1)}</p>
@@ -203,7 +204,7 @@ function goFb(){
    ${ui.fix(x,true)}
    ${apHTML()}
    ${fu?`<section class="fu"><p class="small">追問 ${r.rounds.length} / ${d.fu}</p><p class="q" id="fq"></p></section>`
-    :`${ui.list('這段的要點',r.points)}<p>本段得分 <b class="num">${chunkScore(r)}</b></p>`}
+    :`${refs}${refs&&r.points?.length?`<details class="ptd"><summary>這段的要點</summary>${ui.list('',r.points)}</details>`:ui.list('這段的要點',r.points)}<p>本段得分 <b class="num">${chunkScore(r)}</b></p>`}
    ${ui.actions((fu?`${ui.button('回答追問',{id:'nx',kind:'go'})}${ui.button('跳過追問',{id:'sk',kind:'ghost'})}`
      :ui.button(`${last?'看總結':'下一段'} <kbd>Enter</kbd>`,{id:'nx',kind:'go'}))+(S.guard?'<span class="small idle-msg" id="im" aria-live="polite"></span><i class="idle-line" id="il"></i>':''),{sticky:true})}
    ${exHTML(false)}
@@ -221,5 +222,5 @@ function goFb(){
   const sk=$('#sk');if(sk)sk.onclick=()=>{x.follow_up='';save();goFb()};
   bindAsk();showEx(i);
   $('#nx').focus();
-  T=S.guard?{kind:'fb',last:now(),lim:idleLimit($('.fbp').querySelectorAll('.ans,.good,.fix,.fu,.pts')),n:0,st:''}:null;
+  T=S.guard?{kind:'fb',last:now(),lim:idleLimit($('.fbp').querySelectorAll('.ans,.good,.fix,.fu,.ref,.pts')),n:0,st:''}:null;
 }

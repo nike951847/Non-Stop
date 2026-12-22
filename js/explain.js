@@ -172,4 +172,4 @@ function math(el){
   if(!el||!MATHRE.test(el.textContent))return;
   loadKatex().then(()=>{if(el.isConnected&&window.renderMathInElement)window.renderMathInElement(el,KXOPT)}).catch(()=>{});
 }
-function mathAll(){document.querySelectorAll('.q span,#fbt,#gp,#gdt,.best,#fq,#ya,#ga,.pts,.ca,.cq,#ex,.ap').forEach(math)}
+function mathAll(){document.querySelectorAll('.q span,#fbt,#gp,#gdt,.rt,.best,#fq,#ya,#ga,.pts,.ca,.cq,#ex,.ap').forEach(math)}

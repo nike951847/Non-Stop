@@ -19,7 +19,7 @@ ${reason}
 
 請重新獨立判斷一次。先對照原文和頁面圖,確認申訴理由是否成立。不要為了維護原本的批改而辯護,也不要只因為學習者不滿就加分。
 reply 用繁體中文兩三句,直接回應申訴理由:成立就說原本哪裡判錯;不成立就引用原文說明原因。
-改用下面的格式,只回 JSON:{"upheld":true 或 false,"reply":"…","score":0到100的整數,"accuracy":0到10,"coverage":0到10,"own_words":0到10,"good":"…","gap":"…","feedback":"…","follow_up":"…"}`;
+改用下面的格式,只回 JSON:{"upheld":true 或 false,"reply":"…","score":0到100的整數,"accuracy":0到10,"coverage":0到10,"own_words":0到10,"good":"…","gap":"…","feedback":"…","follow_up":"…","model_answer":"…"}`;
 }
 // the answer to an appeal sits under the score; the form comes last, after the feedback it is about
 function apResult(x){
@@ -42,7 +42,7 @@ function bindAppeal(i,x,left){
       if(!g||typeof g.upheld!=='boolean')throw{code:'invalid_json'};
       const n=(v,m,old)=>v==null||!Number.isFinite(+v)?old:clamp(Math.round(+v),0,m);
       const from=x.appeal?.from??x.score;
-      if(g.upheld)Object.assign(x,{score:n(g.score,100,x.score),accuracy:n(g.accuracy,10,x.accuracy),coverage:n(g.coverage,10,x.coverage),own_words:n(g.own_words,10,x.own_words),good:String(g.good??x.good??''),feedback:String(g.feedback||x.feedback),gap:String(g.gap??''),follow_up:left>0?String(g.follow_up||''):''});
+      if(g.upheld)Object.assign(x,{score:n(g.score,100,x.score),accuracy:n(g.accuracy,10,x.accuracy),coverage:n(g.coverage,10,x.coverage),own_words:n(g.own_words,10,x.own_words),good:String(g.good??x.good??''),feedback:String(g.feedback||x.feedback),gap:String(g.gap??''),model:String(g.model_answer||x.model||''),follow_up:left>0?String(g.follow_up||''):''});
       x.appeal={reason,reply:String(g.reply||''),upheld:g.upheld,from};
       save();if(S.phase==='fb'&&S.idx===i)goFb();
     }catch(err){
@@ -85,14 +85,14 @@ const VERDICT=[['deep','值得精讀'],['later','之後再看'],['no','不相關
 function reviewMd(gaps){
   const d=new Date(),day=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   return `# ${S.title||'閱讀筆記'}:最該回頭看的地方\n${day}\n\n`+gaps.map(o=>{const r=S.res[o.k]||{};
-    return `## 第 ${o.k+1} 段(${o.v} 分)\n${r.q?`**題目:** ${r.q}\n\n`:''}**缺口:** ${o.g}\n${(r.points||[]).length?`\n要點:\n${r.points.map(p=>'- '+p).join('\n')}\n`:''}`}).join('\n');
+    return `## 第 ${o.k+1} 段(${o.v} 分)\n${r.q?`**題目:** ${r.q}\n\n`:''}**缺口:** ${o.g}\n${r.rounds?.[0]?.model?`\n**參考答案:** ${r.rounds[0].model}\n`:''}${(r.points||[]).length?`\n要點:\n${r.points.map(p=>'- '+p).join('\n')}\n`:''}`}).join('\n');
 }
 function notesFull({avg,focus}){
   const vd=S.verdict?.v||S.verdict?.why?`## 篩選卡\n判斷:${(VERDICT.find(x=>x[0]===S.verdict.v)||[,'(未選)'])[1]}\n理由:${S.verdict.why||'(未填)'}\n\n`:'';
   const rc=S.recall?.score!=null?`## 閉卷回想(${S.recall.score} 分)\n${S.recall.a||'(空白)'}\n\n> ${S.recall.feedback}${S.recall.missed?.length?'\n> 漏掉:'+S.recall.missed.join(';'):''}${S.recall.wrong?.length?'\n> 記錯:'+S.recall.wrong.join(';'):''}\n\n`:'';
   const pv=S.prior&&S.depth!=='skim'?`接續略讀${S.prior.why?'・精讀理由:'+S.prior.why:''}\n\n`:'';
   const bgmd=S.bg?.text?`## 背景卡\n${S.bg.text}\n\n`:'';
-  return `# ${S.title||'閱讀筆記'}\n深度:${D().name}・理解 ${avg}・專注 ${focus}${S.recall?.score!=null?'・閉卷回想 '+S.recall.score:''}\n\n`+pv+vd+rc+bgmd+S.res.map((r,k)=>r?.rounds?.length?`## 第 ${k+1} 段${stageTag(S.chunks[k])}(${chunkScore(r)} 分)\n`+r.rounds.map(x=>`**Q:** ${x.q}\n\n${x.a||'(空白)'}\n\n> ${x.good?'答得好:'+x.good+'\n> ':''}${x.feedback}${x.gap?'\n> 缺口:'+x.gap:''}${x.appeal?`\n> 申訴:${x.appeal.reason}\n> 回覆:${x.appeal.reply}`:''}`).join('\n\n')+`\n\n要點:\n${(r.points||[]).map(p=>'- '+p).join('\n')}\n`+(S.expl?.[k]?.text?`\n**Claude 的解釋:**\n\n${stripSvg(S.expl[k].text)}\n`:'')+(S.chat?.[k]||[]).filter(m=>m.a).map(m=>`\n**問 Claude:** ${m.q}\n\n${m.a}\n`).join(''):'').join('\n');
+  return `# ${S.title||'閱讀筆記'}\n深度:${D().name}・理解 ${avg}・專注 ${focus}${S.recall?.score!=null?'・閉卷回想 '+S.recall.score:''}\n\n`+pv+vd+rc+bgmd+S.res.map((r,k)=>r?.rounds?.length?`## 第 ${k+1} 段${stageTag(S.chunks[k])}(${chunkScore(r)} 分)\n`+r.rounds.map(x=>`**Q:** ${x.q}\n\n${x.a||'(空白)'}\n\n> ${x.good?'答得好:'+x.good+'\n> ':''}${x.feedback}${x.gap?'\n> 缺口:'+x.gap:''}${x.model?'\n\n**參考答案:** '+x.model:''}${x.appeal?`\n> 申訴:${x.appeal.reason}\n> 回覆:${x.appeal.reply}`:''}`).join('\n\n')+`\n\n要點:\n${(r.points||[]).map(p=>'- '+p).join('\n')}\n`+(S.expl?.[k]?.text?`\n**Claude 的解釋:**\n\n${stripSvg(S.expl[k].text)}\n`:'')+(S.chat?.[k]||[]).filter(m=>m.a).map(m=>`\n**問 Claude:** ${m.q}\n\n${m.a}\n`).join(''):'').join('\n');
 }
 function notesBrief({avg,focus}){
   const one=(t,n)=>{t=String(t||'').replace(/\s+/g,' ').trim();return t.length>n?t.slice(0,n)+'…':t};
@@ -121,7 +121,7 @@ function goDone(){
   const n=S.chunks.length,done=S.res.filter(r=>r?.rounds?.length||r?.skip).length;
   const st=(l,v)=>`<div><dt>${l}</dt><dd class="num">${v}</dd></div>`;
   const lookOf=k=>{const r=S.res[k],x=r.rounds[r.rounds.length-1];
-    return `<div class="look" id="lk${k}" hidden>${chunkHTML(S.chunks[k],'(這段只有頁面圖)')}<p class="small">你的回答</p><div class="ans">${esc(x.a||'(空白)')}</div>${ui.good(x)}${ui.fix(x)}</div>`};
+    return `<div class="look" id="lk${k}" hidden>${chunkHTML(S.chunks[k],'(這段只有頁面圖)')}<p class="small">你的回答</p><div class="ans">${esc(x.a||'(空白)')}</div>${ui.good(x)}${ui.fix(x)}${ui.refs(r.rounds)}</div>`};
   $('#main').innerHTML=`<div class="wrap col done">
    <h1>${sc.length<S.chunks.length-skips?`讀了 ${sc.length} / ${S.chunks.length-skips} 段`:'整份讀完了'}</h1>
    <section class="hero">${ui.track(n,done,0)}

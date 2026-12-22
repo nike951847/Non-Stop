@@ -126,6 +126,11 @@ summary::before{content:'';flex:none;margin-right:var(--s-2);border:5px solid tr
 .fix h3{font-size:var(--t-lg);margin-bottom:var(--s-1)}
 .fix p{margin:0 0 var(--s-2)}
 .fix .lead{font-weight:700}
+.ref{background:var(--panel);border-radius:var(--r-2);padding:var(--s-4);margin:var(--s-5) 0 var(--s-3);line-height:1.8}
+.ref h3{font-size:var(--t-base);margin:0}
+.ref p{margin:0}
+.ref .rl{margin-top:var(--s-3);font-weight:700}
+.ref .rt{margin-top:var(--s-2);white-space:pre-wrap}
 .fu{border-top:1px solid var(--line);padding-top:var(--s-4);margin-top:var(--s-5)}
 .fu .q{font-size:var(--t-lg);margin:var(--s-1) 0 0}
 .qd{border:1px solid var(--line);border-radius:var(--r-2);padding:0 var(--s-4);margin:var(--s-3) 0}
