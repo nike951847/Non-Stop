@@ -88,20 +88,54 @@ function mdSents(p){
   if(cur)out.push(cur);
   return out.length>1?out:sents(p);
 }
+// tables and code too long for one chunk (or for what Claude reads) are cut between rows or lines; each table part repeats the header
+const PART_MAX=4000;
+function mdParts(b,target){
+  const u=mdUnits(b.t),many=Math.ceil(Math.max(b.k==='table'?u/(target*1.1):0,b.t.length/PART_MAX));
+  const one=[{t:b.t,p:null,h:b.k==='h',whole:b.k!=='p',md:true}];
+  if(many<2||!['table','code'].includes(b.k))return one;
+  const L=b.t.split('\n'),head=b.k==='table'?L.slice(0,2):L.slice(0,1),foot=b.k==='table'?[]:L.slice(-1),R=L.slice(head.length,L.length-foot.length);
+  const size=R.reduce((s,x)=>s+x.length+1,0)/many,out=[];let cur=[],n=0;
+  R.forEach((r,i)=>{cur.push(r);n+=r.length+1;if(i<R.length-1&&out.length<many-1&&n>=size*(out.length+1)){out.push(cur);cur=[]}});
+  if(cur.length)out.push(cur);
+  return out.map(x=>({t:[...head,...x,...foot].join('\n'),p:null,whole:true,md:true}));
+}
 const MDREFS=/^(references|bibliography|參考文獻|参考文献|引用文獻)$/i;
 function mdChunks(text,target){
   let B=mdBlocks(mdPrep(text));
-  const r=B.findIndex((b,i)=>b.k==='h'&&i>B.length*.4&&MDREFS.test(b.body.replace(/^[\d.]+\s*/,'').trim()));if(r>0)B=B.slice(0,r);
+  // the reference list goes; what comes after it (appendices) stays
+  const bold=b=>b.k==='p'&&/^\*\*[^*\n]+\*\*$/.test(b.t.trim()),name=b=>(b.k==='h'?b.body:bold(b)?b.t:'').replace(/[*_:]/g,'').replace(/^\s*([\d.]+|[ivx]+\.)\s*/i,'').trim();
+  for(let i=B.length-1;i>0;i--){
+    if(!MDREFS.test(name(B[i])))continue;
+    let e=i+1;while(e<B.length&&!(B[e].k==='h'?B[i].k!=='h'||B[e].n<=B[i].n:B[i].k!=='h'&&bold(B[e])))e++;
+    const years=(B.slice(i+1,e).map(b=>b.t).join('\n').match(/\b(19|20)\d{2}\b/g)||[]).length;
+    if(i>B.length*.4||years>=3)B.splice(i,e-i);
+  }
+  if(S.depth==='skim'){const sk=mdSkim(B,target);if(sk)return sk}
   const list=[];
   for(const b of B){
     if(b.k==='list'&&mdUnits(b.t)>target*.6)listItems(b).forEach(x=>list.push({t:x.src.join('\n').trimEnd(),p:null,whole:true}));
-    else list.push({t:b.t,p:null,h:b.k==='h',whole:b.k!=='p',md:true});
+    else list.push(...mdParts(b,target));
   }
   const out=makeChunks(list,target,mdUnits);
   // a heading belongs to what follows it
   for(let i=0;i<out.length-1;i++){let m;while(m=out[i].t.match(/\n\n(#{1,6} [^\n]*)$/)){out[i].t=out[i].t.slice(0,m.index);out[i+1].t=m[1]+'\n\n'+out[i+1].t}}
   return out.map(c=>({...c,md:true}));
 }
+// papers in Markdown or HTML: same skeleton as for PDFs. Sections are the headings at the level of the introduction
+function mdSkim(B,target){
+  const intro=B.find(b=>b.k==='h'&&secKind(mdPlain(b.body))==='intro');if(!intro)return null;
+  // start at the abstract when it is marked, so title and authors stay out; the title is not a section
+  const at=B.indexOf(intro),ab=B.findIndex((b,i)=>i<at&&/^(abstract|摘要)/i.test(mdPlain(b.body||b.t)));if(ab>0)B=B.slice(ab);
+  let seen=false;
+  const X=B.map(b=>({...b,h:b.k==='h',name:b.k==='h'?mdPlain(b.body):'',top:b.k==='h'&&(seen=seen||b===intro,b.n===intro.n||(seen&&b.n<intro.n)),table:b.k==='table',aux:['table','code','math'].includes(b.k)||/^!\[[^\]]*\]\([^)]*\)$/.test(b.t.trim())}));
+  const pick=skimPick(X,target,mdUnits),out=pick&&skimStages(X,pick,target,mdUnits,b=>mdParts(b,target));
+  return out&&out.map(c=>({...c,md:true}));
+}
+// what Claude reads: the words of a link without its address
+const LINKS=/(`+)(?!`)[\s\S]*?[^`]\1(?!`)|(?<!!)\[((?:\\.|[^\[\]\\])+)\]\(\s*<?(?:https?:|mailto:|[/#.])(?:[^\s()<>]|\([^\s()]*\))*>?(?:\s+["'][^)]*)?\)/gi;
+const noLinks=s=>String(s||'').replace(LINKS,(m,code,t)=>code?m:t);
+const forAI=c=>c.md?noLinks(c.t):c.t;
 function mdTitle(s){const b=mdBlocks(mdPrep(s)),h=b.find(x=>x.k==='h'&&x.n===1)||b.find(x=>x.k==='h')||b[0];return h?mdPlain(h.body||h.t).slice(0,120):''}
 const mdPlain=s=>{const d=new DOMParser().parseFromString(mdInline(s.replace(/!\[([^\]]*)\]\([^)]*\)/g,'$1')),'text/html');return d.body.textContent.replace(/\s+/g,' ').trim()};
 

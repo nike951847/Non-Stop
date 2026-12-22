@@ -41,7 +41,9 @@ function srcBlock(c){
 function srcHTML(c){return visual(c)?`<div class="src">${srcBlock(c)}${exHTML()}</div>`:`<div class="src">${exHTML()}${srcBlock(c)}</div>`}
 function fillSrc(c){
   const two=!!(PDF&&c.pages?.length);
-  if(c.md){const d=document.createElement('div');d.id='tx';d.className='text md';d.innerHTML=mdHTML(c.t);$('#tx').replaceWith(d);mdMath(d);return}
+  if(c.md){
+    const d=document.createElement('div');d.id='tx';d.className='text md';d.innerHTML=mdHTML(c.t);d.querySelectorAll('a').forEach(a=>a.replaceWith(...a.childNodes));   // a click would open a tab and count as leaving; links work on the summary
+    $('#tx').replaceWith(d);mdMath(d);return}
   $('#tx').textContent=c.t||(two?'這頁沒有文字,內容請看頁面圖。':'這頁沒有文字。重新選擇同一份 PDF 才看得到頁面圖。');
   if(cropMode(c))renderCrops(c);else if(two)renderPages(c.pages);
 }

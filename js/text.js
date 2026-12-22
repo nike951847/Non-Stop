@@ -68,21 +68,22 @@ const STAGE_FOCUS={abs:'這篇要解決什麼問題、用什麼方法、主要�
 const GAP='⋯(中間略過)⋯';
 const headLevel=s=>/^\d+\.\d+/.test(s)||/^[A-HJ-UWYZ]\.\s/.test(s)?2:1;
 function secKind(s){
-  const t=s.toLowerCase().replace(/^(\d+(\.\d+)*\.?|[ivx]+\.)\s*/,'');
-  if(/^abstract/.test(t))return 'abs';
-  if(/introduction|motivation/.test(t))return 'intro';
-  if(/related work|prior work|previous work|literature/.test(t))return 'related';
-  if(/preliminar|problem (formulation|statement|definition)|formulation|definitions?\b|notation|background/.test(t))return 'prob';
-  if(/experiment|evaluation|results?\b|benchmark/.test(t))return 'res';
-  if(/conclusion|summary|concluding|future work|discussion/.test(t))return 'concl';
-  if(/acknowledg|appendix/.test(t))return 'skip';
+  const t=s.toLowerCase().replace(/^(\d+(\.\d+)*\.?|[ivx]+\.|第?[一二三四五六七八九十\d]+[章節、.])\s*/,'').trim();
+  if(/^(abstract|摘要)/.test(t))return 'abs';
+  if(/introduction|motivation|^(引言|緒論|前言|導論|簡介)|動機/.test(t))return 'intro';
+  if(/related work|prior work|previous work|literature|相關(研究|工作)|文獻(回顧|探討)/.test(t))return 'related';
+  if(/preliminar|problem (formulation|statement|definition)|formulation|definitions?\b|notation|background|問題(定義|描述|設定)|背景|預備知識/.test(t))return 'prob';
+  if(/experiment|evaluation|results?\b|benchmark|實驗|結果|評估/.test(t))return 'res';
+  if(/conclusion|summary|concluding|future work|discussion|結論|結語|討論/.test(t))return 'concl';
+  if(/acknowledg|appendix|致謝|附錄/.test(t))return 'skip';
   return 'other';
 }
-function skimChunks(target){
-  const B=S.blocks;if(!S.layout||!B?.length)return null;
+// picks the blocks worth skimming, by stage. B: {t, h heading, top section heading, name, cont, aux not running text, table}
+function skimPick(B,target,count=units){
   const secs=[{kind:'front',head:-1,bl:[]}];
   B.forEach((b,i)=>{
-    if(b.h&&headLevel(b.t)===1&&!/^(index terms|keywords)/i.test(b.t))secs.push({kind:secKind(b.t),head:i,bl:[]});
+    const nm=b.name??b.t,top=b.top??(b.h&&headLevel(nm)===1);
+    if(top&&!/^(index terms|keywords)/i.test(nm))secs.push({kind:secKind(nm),head:i,bl:[]});
     else secs[secs.length-1].bl.push(i);
   });
   const kinds=secs.map(s=>s.kind);
@@ -90,9 +91,9 @@ function skimChunks(target){
   const iIntro=kinds.indexOf('intro'),iRes=kinds.indexOf('res');
   secs.forEach((s,k)=>{if(s.kind==='other')s.kind=k>iIntro&&(iRes<0||k<iRes)?'method':'skip'});
   const ORG=/rest of (this|the) paper|paper is organized|organized as follows/i;
-  const paras=s=>s.bl.filter(i=>!B[i].h&&!B[i].cont&&!ORG.test(B[i].t));
+  const paras=s=>s.bl.filter(i=>!B[i].h&&!B[i].cont&&!B[i].aux&&!ORG.test(B[i].t));
   const wc=ids=>ids.flatMap(i=>{const o=[i];for(let j=i+1;j<B.length&&B[j].cont&&!B[j].h;j++)o.push(j);return o});
-  const capU=(ids,lim)=>{const out=[];let u=0;for(const i of ids){out.push(i);if(!B[i].h)u+=units(B[i].t);if(u>lim)break}return out};
+  const capU=(ids,lim)=>{const out=[];let u=0;for(const i of ids){out.push(i);if(!B[i].h)u+=count(B[i].t);if(u>lim)break}return out};
   const NUM=/\d+(\.\d+)?\s*(%|×|x\b|times|倍)/i;
   const pick={abs:[],intro:[],prob:[],method:[],res:[],concl:[]};
   for(const s of secs){
@@ -103,27 +104,35 @@ function skimChunks(target){
     else if(s.kind==='method'){
       pick.method.push(...H);
       let want=true;
-      for(const i of s.bl){if(B[i].h){pick.method.push(i);want=true}else if(want&&!B[i].cont){pick.method.push(...wc([i]));want=false}}
+      for(const i of s.bl){if(B[i].h){pick.method.push(i);want=true}else if(want&&!B[i].cont&&!B[i].aux){pick.method.push(...wc([i]));want=false}}
     }
     else if(s.kind==='res'){
       const extra=P.slice(1).filter(i=>NUM.test(B[i].t)).slice(0,2);
-      pick.res.push(...H,...wc([...(P.length?[P[0]]:[]),...extra]));
+      const tb=s.bl.find(i=>B[i].table);
+      pick.res.push(...H,...wc([...(P.length?[P[0]]:[]),...extra]),...(tb!=null?[tb]:[]));
     }
     else if(s.kind==='concl')pick.concl.push(...capU([...H,...s.bl],target*1.6));
   }
+  return pick;
+}
+function skimStages(B,pick,target,count=units,parts=b=>[b]){
   const out=[];
   for(const st of Object.keys(STAGES)){
     const ids=[...new Set(pick[st])].sort((a,b)=>a-b);if(!ids.length)continue;
     const bl=[];let prev=null;
-    for(const i of ids){if(prev!=null&&i>prev+1)bl.push({gap:true});bl.push(B[i]);prev=i}
-    const cs=makeChunks(bl,target);
+    for(const i of ids){if(prev!=null&&i>prev+1)bl.push({gap:true});bl.push(...parts(B[i]));prev=i}
+    const cs=makeChunks(bl,target,count);
     for(const c of cs){
       c.t=c.t.replace(new RegExp('^(\\s*'+GAP+')+\\s*|(\\s*'+GAP+')+\\s*$','g'),'');
       if(!c.t.trim())continue;
       c.stage=st;out.push(c);
     }
   }
-  if(out.length<3)return null;
+  return out.length<3?null:out;
+}
+function skimChunks(target){
+  const B=S.blocks;if(!S.layout||!B?.length)return null;
+  const pick=skimPick(B,target),out=pick&&skimStages(B,pick,target);if(!out)return null;
   attachFigs(out);
   // the method outline should show its flow figure / algorithm, the results their main table
   const pagesOf=st=>new Set(out.filter(c=>c.stage===st).flatMap(c=>c.pages));

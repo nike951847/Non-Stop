@@ -86,8 +86,8 @@ function renderSetup(){
 function updEst(){
   const el=$('#est');if(!el)return;
   const uh=$('#uh'),url=S.file?'':urlHint(S.text);if(uh){uh.innerHTML=url;uh.hidden=!url}
-  const n=url?0:buildChunks().length,d=D();
-  const per=(S.depth==='skim'&&S.layout?60:READ)+(d.early+d.write)/2+12+d.fu*(d.fuP??.6)*(d.fuWrite+d.reread+12);
+  const ch=url?[]:buildChunks(),n=ch.length,d=D();
+  const per=(ch[0]?.stage?60:READ)+(d.early+d.write)/2+12+d.fu*(d.fuP??.6)*(d.fuWrite+d.reread+12);
   el.textContent=n?`共 ${n} 段・約 ${Math.max(1,Math.round(n*per/60))} 分鐘`:'';
   updStatus();
 }

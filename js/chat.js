@@ -26,11 +26,11 @@ function bindAsk(){
     requestAnimationFrame(()=>[...document.querySelectorAll('#chat .cq')].pop()?.scrollIntoView({behavior:'smooth',block:'start'}))};
 }
 const DOC_MAX=60000;
-const docText=()=>S.blocks?S.blocks.map(b=>b.t||'').filter(Boolean).join('\n\n'):(S.text||'');
+const docText=()=>S.blocks?S.blocks.map(b=>b.t||'').filter(Boolean).join('\n\n'):S.chunks[0]?.md?noLinks(S.text):(S.text||'');
 function docContext(i){
   const full=docText().trim();if(!full)return '';
   if(full.length<=DOC_MAX)return full;
-  const key=(S.chunks[i]?.t||'').split(GAP).join('').trim().slice(0,40);
+  const key=(S.chunks[i]?forAI(S.chunks[i]):'').split(GAP).join('').trim().slice(0,40);
   let at=key?full.indexOf(key):-1;if(at<0)at=Math.round(full.length*i/S.chunks.length);
   const a=Math.max(0,Math.min(at-45000,full.length-DOC_MAX));
   return (a>0?'(前面省略)…\n':'')+full.slice(a,a+DOC_MAX)+(a+DOC_MAX<full.length?'\n…(後面省略)':'');
@@ -41,11 +41,11 @@ function chatIntro(i){
 用繁體中文回答:先直接回答,需要時再拿一個很小的具體例子說明。如果是演算法、證明或公式,用編號步驟走過例子。整體控制在 3 到 8 句。
 回答以本段為主。問題牽涉到本段沒有定義的符號、術語、引用的定理或圖表時,到下面的全文裡找:找到就直接說明,並說出處(例如「III 節定義過」「式 (3)」)。用到學習者還沒讀到的後文時,先說「後面會講到」再簡短說明。全文裡都找不到,才說不確定。
 ${STE}
-${doc&&doc!==c.t.trim()?`\n全文(供查前後文的定義、符號和引用;學習者依序讀到本段,本段之後的還沒讀):\n"""\n${doc}\n"""\n`:''}
+${doc&&doc!==forAI(c).trim()?`\n全文(供查前後文的定義、符號和引用;學習者依序讀到本段,本段之後的還沒讀):\n"""\n${doc}\n"""\n`:''}
 ${r?.rounds?.length?'學習者剛才的問答:\n'+r.rounds.map(x=>`問:${x.q}\n答:${cut(x.a,400)||'(空白)'}\n回饋:${x.feedback}`).join('\n')+'\n':''}${prev?'前面段落:\n'+prev+'\n':''}
 本段原文:
 """
-${c.t.slice(0,6000)||NOTEXT}
+${forAI(c).slice(0,6000)||NOTEXT}
 """`;
 }
 async function askClaude(q){

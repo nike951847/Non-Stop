@@ -30,7 +30,7 @@ function recallPrompt(a,voice){
   let budget=14000;
   const parts=S.chunks.map((c,k)=>{
     const r=S.res[k];if(!r||r.skip||!r.q)return '';
-    const t=cut(c.t,Math.min(900,Math.max(200,budget/S.chunks.length)));
+    const t=cut(forAI(c),Math.min(900,Math.max(200,budget/S.chunks.length)));
     return `【第 ${k+1} 段${c.stage?'・'+STAGES[c.stage]:''}】\n題目:${cut(r.q,120)}\n要點:${(r.points||[]).join(';')}\n原文摘錄:${t}`;
   }).filter(Boolean).join('\n\n');
   return `你是費曼學習法的家教。學習者剛依序讀完一份文件(${D().name}),現在原文已經收起來,要「閉卷」憑記憶寫下整份文件在講什麼。這是自由回想,在限時壓力下不停筆打字(一停筆文字就會被清空),所以不要因錯字、口語、順序或句子不完整扣分。${voice?'這是語音輸入,已轉成繁體,但可能有同音字或術語聽錯:能從上下文判斷原意就照原意算。':''}
