@@ -161,7 +161,7 @@ async function goGrade(q,a,voice,raw){
   S.phase='grade';pips();
   const i=S.idx,r=S.res[i],left=D().fu-r.rounds.length;
   $('#main').innerHTML=`<div class="wrap">${ui.wait('批改中…','gl')}
-   <p class="q" id="gq"></p><div class="ans" id="ga"></div><div class="score num" id="gs" hidden></div><p class="fbx" id="gf"></p><div id="eb"></div></div>`;
+   <p class="q" id="gq"></p><div class="ans" id="ga"></div><div class="score num" id="gs" hidden></div><p class="fbx" id="gg"></p><p class="fbx" id="gf"></p><div id="eb"></div></div>`;
   $('#gq').textContent=q;$('#ga').textContent=a||'(空白)';math($('#gq'));math($('#ga'));
   const t0=now();
   const iv=setInterval(()=>{const gl=$('#gl');if(gl)gl.textContent=`${$('#gs')?.hidden===false?'寫回饋中':'批改中'}… ${Math.round((now()-t0)/1000)} 秒`},500);
@@ -170,10 +170,12 @@ async function goGrade(q,a,voice,raw){
   try{
     if(voice&&raw==null){raw=a;a=await toTW(a);if(!live())return;$('#ga').textContent=a;math($('#ga'))}
     const peek=({text})=>{
-      const sc=text.match(/"score"\s*:\s*(\d+)/),fb=text.match(/"feedback"\s*:\s*"((?:[^"\\]|\\.)*)/);
+      const str=k=>{const m=text.match(new RegExp(`"${k}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)`));return m?m[1].replace(/\\n/g,'\n').replace(/\\(["\\/])/g,'$1'):''};
+      const sc=text.match(/"score"\s*:\s*(\d+)/),gd=str('good'),fb=str('feedback');
       const el=$('#gs');if(!el)return;
       if(sc){el.textContent=sc[1];el.hidden=false}
-      if(fb)$('#gf').textContent=fb[1].replace(/\\n/g,'\n').replace(/\\(["\\/])/g,'$1');
+      if(gd)$('#gg').textContent=gd;
+      if(fb)$('#gf').textContent=fb;
     };
     const g=await grade(i,q,a,left,gradeCtl.signal,voice,peek);
     if(!live())return;
@@ -188,18 +190,20 @@ async function goGrade(q,a,voice,raw){
 }
 function goFb(){
   S.phase='fb';save();pips();
-  const i=S.idx,r=S.res[i],d=D(),x=r.rounds[r.rounds.length-1];
+  const i=S.idx,r=S.res[i],d=D(),x=r.rounds[r.rounds.length-1],up=r.rounds.length>1?x.score-r.rounds[r.rounds.length-2].score:0;
   const fu=d.fu-(r.rounds.length-1)>0&&x.follow_up?x.follow_up:'';
   const last=i===S.chunks.length-1;
   if(!fu){ensureQuestion(i+1).catch(()=>{});ensureExpl(i+1)}
   $('#main').innerHTML=`<div class="wrap col fbp">
    <p class="small">第 ${i+1} / ${S.chunks.length} 段・${r.rounds.length===1?'第一次回答':'追問 '+(r.rounds.length-1)}</p>
    ${ui.scoreRow(x)}
+   ${up>0?`<p class="small up">比上一次回答多 ${up} 分</p>`:''}
    ${apHTML(x)}
    ${ui.question(x.q,{label:r.rounds.length>1?`追問 ${r.rounds.length-1} 的題目`:'題目'})}
    ${ui.mine(x,'語音辨識原文(校正前)')}
-   <p class="fbx" id="fbt"></p>
+   ${x.good?ui.good():''}
    ${x.gap?ui.gap():''}
+   <p class="fbx" id="fbt"></p>
    ${fu?`<section class="fu"><p class="small">追問 ${r.rounds.length} / ${d.fu}</p><p class="q" id="fq"></p></section>`
     :`${ui.list('這段的要點',r.points)}<p>本段得分 <b class="num">${chunkScore(r)}</b></p>`}
    ${ui.actions((fu?`${ui.button('回答追問',{id:'nx',kind:'go'})}${ui.button('跳過追問',{id:'sk',kind:'ghost'})}`
@@ -212,6 +216,7 @@ function goFb(){
   if($('#yr'))$('#yr').textContent=x.raw;
   $('#fbt').textContent=x.feedback||'';
   if(x.gap)$('#gp').textContent=x.gap;
+  if(x.good)$('#gdt').textContent=x.good;
   if(fu)$('#fq').textContent=fu;
   bindAppeal(i,x,d.fu-(r.rounds.length-1));
   mathAll();
@@ -221,5 +226,5 @@ function goFb(){
   const sk=$('#sk');if(sk)sk.onclick=()=>{x.follow_up='';save();goFb()};
   bindAsk();showEx(i);
   $('#nx').focus();
-  T=S.guard?{kind:'fb',last:now(),lim:idleLimit($('.fbp').querySelectorAll('.ans,.fbx,.gap,.fu,.pts')),n:0,st:''}:null;
+  T=S.guard?{kind:'fb',last:now(),lim:idleLimit($('.fbp').querySelectorAll('.ans,.good,.fbx,.gap,.fu,.pts')),n:0,st:''}:null;
 }

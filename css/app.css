@@ -111,8 +111,11 @@ button.ghost:hover:not(:disabled){color:var(--ink);border-color:transparent}
 /* answer echo, feedback, gap, follow-up, lists */
 .ans{white-space:pre-wrap;background:var(--panel);border-radius:var(--r-2);padding:var(--s-3) var(--s-4);margin:var(--s-3) 0;max-height:40vh;overflow:auto}
 .fbx{font-size:var(--t-base);line-height:1.8;margin:var(--s-4) 0}
+.good{display:flex;gap:var(--s-3);line-height:1.8;margin:var(--s-4) 0}
+.good b{flex:none;font-size:var(--t-sm);color:var(--mute);line-height:calc(1.8*var(--t-base))}
+.srow+.up{margin-top:calc(-1*var(--s-2))}
 .gap{background:var(--panel);border-radius:var(--r-2);padding:var(--s-3) var(--s-4);margin:var(--s-4) 0}
-.gap h3{color:var(--red-text);font-size:var(--t-sm);margin-bottom:var(--s-1)}
+.gap h3{font-size:var(--t-sm);margin-bottom:var(--s-1)}
 .gap p{margin:0}
 .fu{border-top:1px solid var(--line);padding-top:var(--s-4);margin-top:var(--s-5)}
 .fu .q{font-size:var(--t-lg);margin:var(--s-1) 0 0}

@@ -56,6 +56,9 @@ const ui={
   // titled bullet list; empty string when there is nothing to list
   list:(title,items,cls='')=>items?.length?`<h2 class="sec">${title}</h2><ul class="pts ${cls}">${items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'',
 
-  // what is still missing, on a panel with a red heading
-  gap:()=>`<section class="gap"><h3>還缺什麼</h3><p id="gp"></p></section>`,
+  // one concrete thing the answer got right; kept to a line so the way to improve stays the main part
+  good:(html='')=>`<p class="good"><b>答得好</b><span${html?'':' id="gdt"'}>${html}</span></p>`,
+
+  // the one thing to fix first
+  gap:(html='')=>`<section class="gap"><h3>先補這一點</h3><p${html?'':' id="gp"'}>${html}</p></section>`,
 };
