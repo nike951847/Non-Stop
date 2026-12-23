@@ -2,6 +2,7 @@
 const aiReady=(async()=>{try{AI=(await window.claude?.use?.('sample'))||null}catch{AI=null}if(aiState==='wait')aiState=AI?'on':'off';updStatus();return AI})();
 aiReady.then(a=>a?.limits?.().then(l=>{IMG=l?.images||null}).catch(()=>{IMG=null}));
 
+setTimeout(updStatus,8100);   // still connecting by then: say what may be wrong
 setInterval(tick,100);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&(['read','write','break'].includes(S.phase)||S.phase==='recall'&&W)){S.away++;save()}});
 document.addEventListener('keydown',e=>{

@@ -19,7 +19,7 @@ ${reason}
 
 請重新獨立判斷一次。先對照原文和頁面圖,確認申訴理由是否成立。不要為了維護原本的批改而辯護,也不要只因為學習者不滿就加分。
 reply 用繁體中文兩三句,直接回應申訴理由:成立就說原本哪裡判錯;不成立就引用原文說明原因。
-改用下面的格式,只回 JSON:{"upheld":true 或 false,"reply":"…","score":0到100的整數,"accuracy":0到10,"coverage":0到10,"own_words":0到10,"good":"…","gap":"…","feedback":"…","follow_up":"…","model_answer":"…"}`;
+改用下面的格式,只回 JSON:{"upheld":true 或 false,"reply":"…","score":0到100的整數,"accuracy":0到10,"coverage":0到10,"own_words":0到10,"good":"…","gap":"…","feedback":"…","follow_up":"…","model_answer":"…"}${ownNote('grade')}`;
 }
 // the answer to an appeal sits under the score; the form comes last, after the feedback it is about
 function apResult(x){
@@ -134,7 +134,7 @@ function goDone(){
    <section class="hero">${ui.track(n,done,0)}
     <dl class="big">${sc.length?st('理解分數',avg):''}${st('專注度',focus)}${S.recall?.score!=null?st('閉卷回想',S.recall.score):''}</dl>
     ${loss.length?`<p class="small loss">專注度 −${100-focus}:${loss.map(([l,c,x])=>`${l} ${c} 次${x||''}`).join('、')}。${nAns>FOCUS_N?`你答了 ${nAns} 次,所以每次失誤扣得比較少。`:''}</p>`:''}
-    <dl class="stats">${st('完成',`${done} / ${n} 段`)}${st('寫了',`${nf(S.chars)} 字`)}${st('用時',`${Math.max(1,Math.round(S.spent/60000))} 分鐘`)}${st('最長連續',`${S.best||0} 段`)}</dl>
+    <dl class="stats">${st('完成',`${done} / ${n} 段`)}${st('寫了',`${nf(S.chars)} 字`)}${st('用時',`${Math.max(1,Math.round(S.spent/60000))} 分鐘`)}${S.grace?st('最長連續',`${S.best||0} 段`):''}</dl>
    </section>
    ${S.chunks.some(c=>c.stage)?`<section class="verdict"><h2>篩選卡</h2><p class="small">讀完骨架,這篇值得精讀嗎?寫下理由(不計時)。</p>
     <div class="seg" role="radiogroup" aria-label="篩選結果" id="vd">${VERDICT.map(([k,n])=>`<button role="radio" data-v="${k}" aria-checked="${S.verdict?.v===k}">${n}</button>`).join('')}</div>

@@ -2,9 +2,34 @@
 
 在 Claude 裡讀論文或投影片的單頁互動工具:依序分段閱讀、限時作答(停筆就清空,馬上接著寫才會回來)、Claude 出題、追問、批改和解釋。
 
-- 只有一個檔案:`index.html`,以 Claude artifact 發布。
+- 入口是 `index.html`,樣式在 `css/`,程式在 `js/`(一般 script,依 `index.html` 的順序載入,沒有打包步驟),以 Claude artifact 發布。
 - 呼叫 Claude 用平台的 `sample` 能力(`{sample:{images:true}}`),用量算在使用者自己的帳號。
 - 外部元件:pdf.js、JSZip(cdnjs);KaTeX、DOMPurify、OpenCC(jsDelivr)。
+
+## 分享給別人用
+- 用邀請的方式分享 artifact,對方用自己的 Claude 帳號登入。沒登入或組織外的人從公開連結打開時,Claude 的功能不能用,等於不能出題和批改。
+- 用量算在對方自己的額度。14 頁論文用「正常」讀完約 50 萬 token(估計),首頁會依文章顯示這次大約用多少(`js/settings.js` 的 `useOf()`)。
+- 閱讀記錄和設定只存在每個人自己的瀏覽器,彼此看不到。
+
+## 調整成自己的版本
+1. **只改設定**:首頁的「個人設定」可以寫給 Claude 的要求,調作答時間、停筆多久清空、Claude 用的語言。「複製設定」會變成一段文字,別人在「貼上設定」貼上就能用。
+2. **改功能**:複製一份 artifact 或 fork 這個 repo,再請 Claude 改。改過的是獨立的一份,不會自動跟著這裡更新。
+
+從 repo 做出自己的 artifact:
+1. 在 Claude Code 打開 fork 的 repo。
+2. 請它把 `index.html`、`css/`、`js/` 做成一個 artifact,入口是 `index.html`。
+3. 請它替這個 artifact 宣告兩個能力:`sample`(`{images:true}`,用來呼叫 Claude)和 `downloads`(存檔用)。少了 `sample` 就不能出題和批改。
+4. 在 Claude App 或 claude.ai 打開,第一次開始時按允許。
+
+常改的地方:
+
+| 想改什麼 | 檔案 |
+|---|---|
+| 各深度的段落大小、秒數、追問次數和評分標準 | `js/core.js` 的 `DEPTH` |
+| 出題和批改的提示詞 | `js/prompts.js` |
+| 解釋的寫法、用哪個模型 | `js/explain.js` |
+| 個人設定的項目 | `js/settings.js`,允許的值在 `js/core.js` |
+| 顏色、字級、間距 | `css/tokens.css` |
 
 ## 支援的內容
 - 檔案:PDF、PPTX、Markdown、HTML、TXT。

@@ -47,7 +47,7 @@ ${c.md&&/!\[/.test(c.t)?'本段是 Markdown,「![說明]()」代表原文有一�
 ${scopeBlock()}${bgBlock()}${prev?'前面段落已經問過的題目與要點:\n'+prev+'\n\n':''}本段原文:
 """
 ${forAI(c).slice(0,SRC_MAX)||NOTEXT}
-"""`;
+"""${ownNote('q')}`;
 }
 function gPrompt(i,q,a,left,voice){
   const d=D(),c=S.chunks[i],r=S.res[i],prev=earlier(i,true),pr=priorText();
@@ -88,7 +88,7 @@ ${fuRule}
 - 內容要有原文或頁面圖的根據。題目要計算或舉例時,寫出算式和結果,寫之前先驗算一次。原文沒有講到、需要推論的部分,要說明是推論。
 good、feedback、gap、follow_up、model_answer 裡的數學式一律用 LaTeX:行內用 $...$,獨立一行用 $$...$$。不要用 Unicode 符號拼湊上下標或分數。
 ${voice?`另外在 JSON 最後加 "fixed":還原後的回答。規則:只修辨識錯誤,把聽錯的術語、縮寫、方法名稱改成原文寫法(例如「T N S」「踢恩欸斯」改成「TNS」),修同音錯字、補標點,用繁體中文(台灣用語),英文術語照原文;不補充內容,不修正觀念錯誤,不改寫句子,學習者說錯的地方保持說錯;可以刪掉語助詞。
-`:''}只回 JSON,欄位依這個順序:{"score":0到100的整數,"accuracy":0到10,"coverage":0到10,"own_words":0到10,"good":"…","gap":"…","feedback":"…","follow_up":"…","model_answer":"…"${voice?',"fixed":"…"':''}}`;
+`:''}只回 JSON,欄位依這個順序:{"score":0到100的整數,"accuracy":0到10,"coverage":0到10,"own_words":0到10,"good":"…","gap":"…","feedback":"…","follow_up":"…","model_answer":"…"${voice?',"fixed":"…"':''}}${ownNote('grade')}`;
 }
 async function askQuestion(i){
   if(!AI)throw{code:aiState==='dead'?'not_granted':'upstream_error'};

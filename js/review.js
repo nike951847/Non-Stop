@@ -46,7 +46,7 @@ const rvQPrompt=(it,row,past)=>`學習者 ${daysSince(it.at)} 天前讀過一份
 數學式一律用 LaTeX,行內用 $...$。
 只回 JSON:{"question":"…"}
 
-${rvFacts(it,row)}`;
+${rvFacts(it,row)}${ownNote('q')}`;
 const rvGPrompt=(it,row,q,a)=>`你是學習者的家教。學習者 ${daysSince(it.at)} 天前讀過下面這段,現在「閉卷」回答一題複習題。評的是隔了幾天還記得多少、懂不懂,不因錯字、口語、順序或句子不完整扣分。
 評分:核心概念對,而且講得出原因或運作方式,就有 ${RV_OK} 分以上;細節是加分。題目沒問到的不算缺漏。意思正確就算對,不要求原文的用詞。不確定學習者的意思時,用對學習者有利的解讀。只有確定和要點或原文矛盾時才算錯,而且要引用學習者寫的那句話。
 
@@ -64,7 +64,7 @@ ${a}
 - feedback:怎麼補,一到兩句,語氣平實。
 - model_answer:這題的參考答案,2 到 4 句,白話,要有要點或原文的根據。
 數學式一律用 LaTeX,行內用 $...$。
-只回 JSON:{"score":0到100的整數,"good":"…","gap":"…","feedback":"…","model_answer":"…"}`;
+只回 JSON:{"score":0到100的整數,"good":"…","gap":"…","feedback":"…","model_answer":"…"}${ownNote('grade')}`;
 
 /* ---------- screens ---------- */
 const rvHead=it=>`<p class="small">複習・${daysSince(it.at)} 天前讀過「${esc(it.title)}」</p>`;

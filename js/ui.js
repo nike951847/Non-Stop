@@ -33,10 +33,10 @@ const ui={
     <p class="wline"><span class="wstate" id="ws" aria-live="polite"></span> <b class="num" id="wn" aria-hidden="true"></b></p>
     <div class="meters">
      <span class="num" id="tl"></span><div class="bar time-bar"><i id="tm"></i></div>
-     <span class="mlab">停筆</span><div class="bar"><i class="idle-bar"></i></div>
+     ${S.grace?'<span class="mlab">停筆</span><div class="bar"><i class="idle-bar"></i></div>':''}
     </div>
     ${ui.actions(`${src?ui.button('收起原文',{id:'srct',attrs:'aria-expanded="true"'}):''}${ui.button('我說完了',{id:'sub',kind:'go',attrs:'disabled'})}<span class="small">${hint}</span>`)}
-    <label class="row chk nowrap"><input id="vo" type="checkbox" ${S.voice?'checked':''}><span>語音模式・停 ${VGRACE} 秒才清空</span></label>
+    <label class="row chk nowrap"><input id="vo" type="checkbox" ${S.voice?'checked':''}><span>語音模式${S.grace?`・停 ${Math.max(S.grace,VGRACE)} 秒才清空`:''}</span></label>
    </div>`,
 
   // score, gain since the previous answer and three sub-scores on one line; always ink

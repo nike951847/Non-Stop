@@ -6,9 +6,10 @@ function loadCC(){
   if(!ccP)ccP=loadScript(CCURL).then(()=>{CC=window.OpenCC.Converter({from:'cn',to:'twp'})}).catch(e=>{ccP=null;throw e});
   return ccP;
 }
-async function toTW(t){try{await loadCC();return CC(t)}catch{return t}}
+const toTrad=()=>S.lang==='zh-TW';   // other languages are left as they were dictated
+async function toTW(t){if(!toTrad())return t;try{await loadCC();return CC(t)}catch{return t}}
 function ccLive(ta){
-  if(!S.voice||!CC||!ta.isConnected)return;
+  if(!S.voice||!CC||!toTrad()||!ta.isConnected)return;
   const v=ta.value,n=CC(v);if(n===v)return;
   const back=v.length-ta.selectionEnd;
   ta.value=n;const p=Math.max(0,n.length-back);ta.setSelectionRange(p,p);

@@ -408,3 +408,9 @@ a.btn{display:inline-flex;align-items:center;min-height:var(--tap);border:1px so
 .parked{margin-bottom:var(--s-4)}
 .parked h2,.recap h2{font-size:var(--t-base);margin:0 0 var(--s-2)}
 .recap section{border-top:1px solid var(--line);padding:var(--s-3) 0}
+.my .fl{display:block;margin:var(--s-4) 0 var(--s-2);font-size:var(--t-sm);font-weight:700}
+.my .seg{margin:0}
+.my textarea+.small,.my .seg+.small{margin-top:var(--s-2)}
+.my #mysum{font-weight:400}
+.seg.n4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:620px){.seg.n4{grid-template-columns:repeat(2,minmax(0,1fr))}}

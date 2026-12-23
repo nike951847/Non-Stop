@@ -52,7 +52,7 @@ ${r?.rounds?.length?'學習者剛才的問答:\n'+r.rounds.map(x=>`問:${x.q}\n�
 本段原文:
 """
 ${forAI(c).slice(0,SRC_MAX)||NOTEXT}
-"""`;
+"""${ownNote('tell')}`;
 }
 async function askClaude(q){
   const i=S.idx,list=(S.chat[i]=S.chat[i]||[]),item={q,a:''};

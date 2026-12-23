@@ -19,47 +19,49 @@ function pips(){
   pr.setAttribute('aria-valuemax',n);pr.setAttribute('aria-valuenow',done);
   $('#pc').textContent=`${done} / ${n}`;
   $('#pw').textContent=`已寫 ${nf(S.chars)} 字`;
-  $('#ps').textContent=(S.streak||0)>=3?`連續 ${S.streak} 段沒被清空`:'';
+  $('#ps').textContent=S.grace&&(S.streak||0)>=3?`連續 ${S.streak} 段沒被清空`:'';
 }
 // one line under the progress bar for 3 seconds
 let mst;function milestone(m){const el=$('#ms');if(!el)return;el.textContent=m;el.classList.add('on');clearTimeout(mst);mst=setTimeout(()=>{el.classList.remove('on');el.textContent=''},3000)}
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200)}
 
 /* ---------- SETUP ---------- */
+const ledeText=()=>`先選這次要讀多久,文章會切成讀得完的段落。每段先讀,再看著原文、用自己的話回答 Claude 的問題;看不懂可以隨時問 Claude。${S.grace?`開始寫就不能停,停 ${S.grace} 秒文字就清空(語音模式 ${Math.max(S.grace,VGRACE)} 秒),馬上再打 ${BACK_N} 個字才會回來。`:'停筆不會清空文字。'}只能往前,不能跳段。`;
 function renderSetup(){
-  S.phase='setup';viewing=false;pips();
+  S.phase='setup';viewing=false;mySync();pips();
   const saved=loadSaved(),last=loadLast();
   if(last&&!last.sid){last.sid=newId();keepNotes(last);try{localStorage.setItem(LAST,JSON.stringify(last))}catch{}}   // summary from before records existed
   $('#main').innerHTML=`<div class="wrap narrow">
   <h1>讀一段,講一段</h1>
-  <p class="lede">先選這次要讀多久,文章會切成讀得完的段落。每段先讀,再看著原文、用自己的話回答 Claude 的問題;看不懂可以隨時問 Claude。開始寫就不能停,停 ${GRACE} 秒文字就清空(語音模式 ${VGRACE} 秒),馬上再打 ${BACK_N} 個字才會回來。只能往前,不能跳段。</p>
+  <p class="lede" id="lede">${ledeText()}</p>
   ${saved?`<div class="file"><b>上次讀到:${esc(saved.title||'未命名')}・第 ${saved.idx+1}/${saved.chunks.length} 段</b>${saved.file?.kind==='pdf'?`<button id="resume" class="go">繼續</button><button id="repdf">重新選 PDF 繼續</button><input id="fi2" type="file" accept=".pdf,application/pdf" hidden>`:'<button id="resume" class="go">繼續</button>'}<button id="drop" class="ghost">捨棄</button></div>`:''}
   <div id="parked"></div>
   <div id="rvbox"></div>
   <div class="seg" id="mseg" role="radiogroup" aria-label="這次讀多久">${MINS.map(m=>`<button role="radio" data-m="${m}" aria-checked="${S.mins===m}">${m} 分鐘</button>`).join('')}</div>
   <div class="seg" id="dseg" role="radiogroup" aria-label="閱讀深度">${Object.entries(DEPTH).map(([k,d])=>`<button role="radio" data-k="${k}" aria-checked="${S.depth===k}">${d.name}</button>`).join('')}</div>
-  <p class="small" id="dds">${D().ds}</p>
+  <p class="small" id="dds">${dsText()}</p>
   <div id="queue"></div>
   ${last?`<div class="file"><b>上次的總結:${esc(last.title||'未命名')}</b>${nextOpen(last)>=0?`<button id="olon">${goOnText(last)}</button>`:''}<button id="olast">打開總結</button><button id="dlast" class="ghost">刪除</button></div>`:''}
   ${S.file?`<div class="file"><b>${esc(S.file.name)}</b><span class="small">${esc(S.file.info)}</span><button id="rmfile" class="ghost">移除</button></div>`
    :`<textarea id="src" spellcheck="false" placeholder="貼上文章、網頁內容、Markdown 或 HTML,也可以把檔案拖進來。">${esc(S.text)}</textarea><p class="small hint" id="uh" aria-live="polite" hidden></p>`}
   <div class="row actions tight"><button id="pick">選檔案</button>${S.file?'':'<button id="demo" class="ghost">放範例試試</button>'}<span class="small" id="busy">${FILE_KINDS}</span><input id="fi" type="file" multiple accept=".pdf,.pptx,.txt,.md,.markdown,.html,.htm,application/pdf" hidden></div>
   <div id="secs"></div>
-  <label class="row chk nowrap"><input id="exo" type="checkbox" ${S.explain?'checked':''}> 每段附上 Claude 的解釋(Opus,中文簡明寫法)</label>
-  <label class="row chk nowrap"><input id="vo0" type="checkbox" ${S.voice?'checked':''}> 語音模式:用系統聽寫回答,自動轉繁體並校正術語</label>
+  <label class="row chk nowrap"><input id="exo" type="checkbox" ${S.explain?'checked':''}> 每段附上 Claude 的解釋(Opus,簡明寫法)</label>
+  <label class="row chk nowrap"><input id="vo0" type="checkbox" ${S.voice?'checked':''}> 語音模式:用系統聽寫回答,自動校正術語</label>
   <label class="row chk nowrap"><input id="bk0" type="checkbox" ${S.brk?'checked':''}> 每專心 20 分鐘,休息 60 秒(不離開頁面)</label>
   <label class="row chk nowrap"><input id="gd0" type="checkbox" ${S.guard?'checked':''}> 看回饋時防掛機:太久沒動靜會提醒,再不動就扣專注度</label>
+  <div id="mybox"></div>
   <div class="row actions"><button id="start" class="go">開始閱讀</button><button id="keep">存到待讀</button><span id="est"></span></div>
   <p class="status" id="st"></p>
   <div id="logbox"></div>
   </div>`;
-  showLog();showReview();logLoad();showQueue();showParked();pLoad();idbClean();
+  showMy();showLog();showReview();logLoad();showQueue();showParked();pLoad();idbClean();
   const on=(id,ev,fn)=>{const el=$(id);if(el)el.addEventListener(ev,fn)};
   on('#src','input',e=>{S.text=e.target.value;S.prior=null;S.had=null;if(!S.text.trim()){S.title='';S.md=false;if(QL.find(x=>x.id===qid)?.kind!=='url')qid=null}updEst()});
   on('#src','paste',e=>takeClip(e,e.clipboardData));
   document.querySelectorAll('#mseg button').forEach(b=>b.onclick=()=>{S.mins=+b.dataset.m;document.querySelectorAll('#mseg button').forEach(x=>x.setAttribute('aria-checked',x===b));savePrefs();updEst();qTimes()});
-  document.querySelectorAll('#dseg button').forEach(b=>b.onclick=()=>{S.depth=b.dataset.k;document.querySelectorAll('#dseg button').forEach(x=>x.setAttribute('aria-checked',x===b));$('#dds').textContent=D().ds;savePrefs();updEst();qTimes()});
-  on('#exo','change',e=>{S.explain=e.target.checked;savePrefs()});
+  document.querySelectorAll('#dseg button').forEach(b=>b.onclick=()=>{S.depth=b.dataset.k;document.querySelectorAll('#dseg button').forEach(x=>x.setAttribute('aria-checked',x===b));$('#dds').textContent=dsText();savePrefs();updEst();qTimes()});
+  on('#exo','change',e=>{S.explain=e.target.checked;savePrefs();updEst()});
   on('#bk0','change',e=>{S.brk=e.target.checked;savePrefs()});
   on('#gd0','change',e=>{S.guard=e.target.checked;savePrefs()});
   on('#vo0','change',e=>{S.voice=e.target.checked;savePrefs();if(S.voice)loadCC().catch(()=>{})});
@@ -122,15 +124,18 @@ function updEst(){
   showSecs(url?null:sections());
   if($('#keep'))$('#keep').disabled=!(n||url);
   el.textContent=n?`共 ${n} 段・${sitText(estOf(ch))}`:!url&&$('#secs')?.firstChild?'至少選一節':'';
-  updStatus();
+  useNow=n?useOf(n):0;updStatus();
 }
+let useNow=0;   // tokens the text on the start screen will take, roughly
 function updStatus(){
   const st=$('#st'),b=$('#start');if(!st||!b)return;
   const n=/段/.test($('#est')?.textContent||'');
   st.className='status';
-  if(aiState==='wait'){st.textContent='連線 Claude 中…';b.disabled=true;return}
-  if(aiState!=='on'){st.className='status bad';st.textContent=aiState==='dead'?'這個頁面沒有取得使用 Claude 的權限。重新整理頁面,在詢問時按允許。':'這個頁面要在 Claude App 或 claude.ai 裡開啟,才能出題和批改。';b.disabled=true;return}
-  st.textContent='出題和批改使用你自己的 Claude 帳號,第一次開始時會詢問是否允許。';
+  if(aiState==='wait'){st.textContent=now()>8000?'還在連線 Claude…沒有登入,或不是用受邀的帳號打開時,會連不上。':'連線 Claude 中…';b.disabled=true;return}
+  if(aiState!=='on'){st.className='status bad';st.textContent=aiState==='dead'?'這個頁面沒有取得使用 Claude 的權限。重新整理頁面,在詢問時按允許。':window.claude?'連不上 Claude,所以不能出題和批改。請登入 Claude,並用受邀的帳號打開;從公開連結進來時用不了 Claude。':'這個頁面要在 Claude App 或 claude.ai 裡開啟,才能出題和批改。';b.disabled=true;return}
+  const first=!LG.length&&!loadSaved();
+  st.textContent=(n&&useNow?`這次大約用 ${useText(useNow)}(估計,不含另外問 Claude),算在你自己的 Claude 額度裡。`:'出題和批改用的是你自己的 Claude 額度。')
+    +(first?`第一次開始時會詢問是否允許。${n&&useNow>=2e5?`${S.depth==='skim'?'第一次用,建議先拿短一點的文章試':'第一次用,建議先選「略讀」或短一點的文章'};額度用完時寫好的回答會留著,之後可以接著讀。`:''}`:'');
   b.disabled=!n;
 }
 

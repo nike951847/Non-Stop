@@ -1,14 +1,14 @@
 /* Non-stop · closed-book recall and skim → deep */
 /* ---------- closed-book recall ---------- */
-const RECALL={skim:90,normal:120,deep:120};
+const RECALL={skim:90,normal:120,deep:120}, recallSec=()=>(RECALL[S.depth]||120)*(S.wmul||1);
 const canRecall=()=>S.res.filter(r=>r?.rounds?.length).length>=2&&!S.recall;
 function goRecall(){
   S.phase='recall';W=null;T=null;save();pips();
-  const sec=RECALL[S.depth]||120;
+  const sec=recallSec();
   $('#main').innerHTML=`<div class="wrap narrow">
    <p class="small">最後一步・閉卷回想</p>
    <h1>闔上原文,從頭講一遍</h1>
-   <p class="lede">不看原文,寫下${isPart()?`這次讀的章節(${esc(someNames(S.scope.names))})在講什麼:要解決什麼、怎麼做、為什麼這樣做`:'這篇在講什麼:要解決什麼問題、方法怎麼做、結果如何'}。只寫你記得的,想不起來就跳過,不用照順序。${sec} 秒,停筆一樣會清空。</p>
+   <p class="lede">不看原文,寫下${isPart()?`這次讀的章節(${esc(someNames(S.scope.names))})在講什麼:要解決什麼、怎麼做、為什麼這樣做`:'這篇在講什麼:要解決什麼問題、方法怎麼做、結果如何'}。只寫你記得的,想不起來就跳過,不用照順序。${sec} 秒${S.grace?',停筆一樣會清空':''}。</p>
    <p class="small">先回想再對照,比重讀更記得住。Claude 會比對每段的要點,告訴你記得哪些、漏了哪些。</p>
    ${ui.actions(`<button id="rgo" class="go">開始回想(${sec} 秒)</button><button id="rskip" class="ghost">跳過,直接看總結</button>`)}
   </div>`;
@@ -53,7 +53,7 @@ missed:最重要、但回想裡沒出現的要點,最多 4 條,依重要性排�
 wrong:記錯的地方,每條「你寫『…』,但原文是…」;沒有就空陣列。
 feedback:繁體中文兩三句,先說主線掌握得如何,再說最該補的一件事。
 數學式一律用 LaTeX:行內用 $...$。
-只回 JSON:{"score":0到100的整數,"covered":["…"],"missed":["…"],"wrong":["…"],"feedback":"…"}`;
+只回 JSON:{"score":0到100的整數,"covered":["…"],"missed":["…"],"wrong":["…"],"feedback":"…"}${ownNote('grade')}`;
 }
 async function recallGrade(a,signal,voice){
   if(!a.trim())return{score:0,covered:[],missed:[],wrong:[],feedback:'這次沒有留下文字。回想時先寫一句最粗略的版本,例如「這篇想解決 X,方法是 Y」,再慢慢補。'};

@@ -61,7 +61,7 @@ ${bgBlock()}
 ${prev?'前面段落:\n'+prev+'\n\n':''}本段原文:
 """
 ${forAI(c).slice(0,SRC_MAX)||NOTEXT}
-"""`;
+"""${ownNote('tell')}`;
 }
 function exHTML(open=true){return (S.explain?`<details class="ex"${open?' open':''}>`+'<summary>Claude 的解釋</summary><div id="ex" class="ext"></div></details>':'')}
 function showEx(i){

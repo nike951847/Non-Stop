@@ -40,7 +40,7 @@ async function logLoad(){
     await ntx('readonly',(l,a,r)=>{into('log',l.getAll());into('keys',a.getAllKeys());into('rev',r.getAll())});
     const a=o.log.sort((x,y)=>y.at-x.at),same=JSON.stringify(a)===JSON.stringify(LG);
     LG=a;AK=new Set(o.keys.map(k=>k.join('/')));RV=new Map(o.rev.map(v=>[rvId(v),v]));
-    if(!same)showLog();showReview();
+    if(!same)showLog();showReview();updStatus();
   }catch(e){console.warn(e)}
 }
 async function logDel(id){

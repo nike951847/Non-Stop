@@ -46,7 +46,7 @@ function tick(){
   }else if(T.kind==='write'&&W){
     const rem=Math.max(0,W.dur-(t-W.t0));
     // an empty box is time to think; once there is text (or text to win back) the short limit applies
-    const ta=$('#ans'),full=!!ta.value.trim(),g=(S.voice?VGRACE:GRACE)*1000,lim=full||W.lost?g:Math.max(g,THINK*1000);
+    const ta=$('#ans'),full=!!ta.value.trim(),gs=graceNow(),g=(gs||GRACE)*1000,lim=full||W.lost?(gs?g:Infinity):Math.max(g,THINK*1000);
     const idle=Math.max(0,t-W.last);
     // heat: 0 while typing, 1 just before the wipe; the first 15% stays cool
     const raw=clamp((idle-lim+g)/g,0,1);

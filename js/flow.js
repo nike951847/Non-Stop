@@ -21,7 +21,7 @@ async function start(){
 }
 async function resume(at=S.at){
   const long=Date.now()-(at||0)>AWAY;
-  S.sess=0;
+  S.sess=0;mySync();
   if(!S.sid)S.sid=newId();
   seen=readKey(SAVER)?.n||0;
   qp={};ep={};bgP=null;if(S.bg&&!S.bg.text)S.bg=null;
@@ -136,7 +136,7 @@ function goWrite(){
    <p class="q wq"><small>${k===0?`第 ${S.idx+1} 段${stageTag(c)}・用自己的話解釋`:`追問 ${k} / ${d.fu}`}</small><span id="qq"></span></p>
    ${srcHTML(c)}
    <section class="ww">
-    ${ui.writeBox({label:'你的回答',hint:`${early} 秒後可以提早交;看原文時捲動或點一下也算在動`,src:true})}
+    ${ui.writeBox({label:'你的回答',hint:`${early} 秒後可以提早交${S.grace?';看原文時捲動或點一下也算在動':''}`,src:true})}
    </section>
   </div></div></div>`;
   fillSrc(c);showEx(S.idx);
@@ -165,7 +165,7 @@ function bindWriteBox(el,{q,dur,cb=null,early=dur/2}){
   ta.addEventListener('input',typed);ta.addEventListener('compositionend',()=>typed({isComposing:false}));
   ['input','keydown','compositionstart','compositionupdate','compositionend'].forEach(ev=>ta.addEventListener(ev,bump));
   ta.addEventListener('paste',e=>{e.preventDefault();toast('不能貼上,請用自己的話打。')});
-  const ph=()=>{ta.placeholder=S.voice?'語音模式:用系統聽寫說出來。Mac 連按兩下 fn,Windows 按 Win+H,手機按鍵盤上的麥克風。語言設成中文(台灣)。':'直接開始打,不要停。可以看原文,但要用自己的話。'};ph();
+  const ph=()=>{ta.placeholder=S.voice?`語音模式:用系統聽寫說出來。Mac 連按兩下 fn,Windows 按 Win+H,手機按鍵盤上的麥克風。${toTrad()?'語言設成中文(台灣)。':''}`:'直接開始打,不要停。可以看原文,但要用自己的話。'};ph();
   let ccT;const ccSoon=()=>{clearTimeout(ccT);if(S.voice)ccT=setTimeout(()=>ccLive(ta),900)};
   ta.addEventListener('input',e=>{if(!e.isComposing)ccSoon()});ta.addEventListener('compositionend',ccSoon);
   $('#vo').onchange=e=>{S.voice=e.target.checked;savePrefs();ph();if(S.voice)loadCC().then(()=>ccLive(ta),()=>{});ta.focus()};
