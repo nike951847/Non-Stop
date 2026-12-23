@@ -87,11 +87,11 @@ const meanScore=o=>{const v=o.res.map(chunkScore).filter(x=>x!=null);return v.le
 // same id = same reading: going on after an early stop updates the record instead of adding one
 function logRec(o){
   const one=(t,n)=>{t=String(t||'').replace(/\s+/g,' ').trim();return t.length>n?t.slice(0,n)+'…':t};
-  return {id:o.sid,title:one(o.title||'未命名',120),depth:o.depth,done:o.res.filter(handled).length,n:o.chunks.length,avg:meanScore(o),...(o.recall?.score!=null?{recall:o.recall.score}:{}),
+  return {id:o.sid,title:one(o.title||'未命名',120),depth:o.depth,...(o.scope?.part||o.scope?.had?.length?{part:someNames(o.scope.names,2)}:{}),done:o.res.filter(handled).length,n:o.chunks.length,avg:meanScore(o),...(o.recall?.score!=null?{recall:o.recall.score}:{}),
     items:o.res.map((r,k)=>r?.rounds?.length?{k,v:chunkScore(r),q:one(r.rounds[0].q,140),g:one(lastGap(r),140)}:null).filter(Boolean)};
 }
 const logDay=t=>{const d=new Date(t);return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}`};
-const logLine=r=>`${logDay(r.at)}・${DEPTH[r.depth]?.name||''}・${r.done} / ${r.n} 段・${r.items.length?'理解 '+r.avg:'還沒批改'}${r.recall!=null?`・閉卷回想 ${r.recall}`:''}`;
+const logLine=r=>`${logDay(r.at)}・${DEPTH[r.depth]?.name||''}${r.part?`(${r.part})`:''}・${r.done} / ${r.n} 段・${r.items.length?'理解 '+r.avg:'還沒批改'}${r.recall!=null?`・閉卷回想 ${r.recall}`:''}`;
 const byChunk=rows=>[...rows].sort((a,b)=>(a.k<0?1e9:a.k)-(b.k<0?1e9:b.k));
 function logMd(r,rows=[]){
   const head=`# ${r.title}\n${logLine(r)}\n\n`;
@@ -106,8 +106,8 @@ function answersHTML(rows){
     :`<section><h3>第 ${x.k+1} 段${x.rounds.length?`(${chunkScore(x)} 分)`:''}</h3>${x.rounds.map(y=>one(y.q,y.a,ui.good(y)+ui.fix(y))).join('')}${x.pending?one(x.pending.q,x.pending.a,'<p class="small">還沒批改</p>'):''}${ui.refs(x.rounds)}${rvHTML(x.sid,x.k)}</section>`).join('');
 }
 const LOG_FIRST=5;
-// the reading in progress has its own box above, so it is left out here
-const logShown=()=>{const id=loadSaved()?.sid;return LG.filter(r=>r.id!==id)};
+// readings in progress have their own boxes above, so they are left out here
+const logShown=()=>{const id=loadSaved()?.sid;return LG.filter(r=>r.id!==id&&!PK.some(x=>x.sid===r.id))};
 function logHTML(a){
   if(!a.length)return '';
   return `<section class="log" id="log"><h2>讀過的 ${a.length} 份</h2>${rvStat(a)}${a.map((r,i)=>`<details data-i="${i}"${i>=LOG_FIRST?' hidden':''}><summary><span class="lt">${esc(r.title)}</span><span class="small">${esc(logLine(r))}</span></summary>
@@ -142,5 +142,5 @@ const rowsLabel='連回答一起刪,再按一次';
 // pick an unfinished reading up again at the first chunk that has no answer
 function goOn(){
   const k=nextOpen(S);if(k<0)return;
-  viewing=false;S.idx=k;S.recall=null;S.phase='read';save();dropLast();resume();
+  viewing=false;S.idx=k;S.recall=null;S.phase='read';const at=S.at;save();dropLast();resume(at);
 }

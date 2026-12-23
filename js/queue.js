@@ -102,7 +102,7 @@ function showQueue(){
   const d=el.querySelector('.qrest');if(d)d.ontoggle=()=>{qOpenAll=d.open};
   el.querySelectorAll('[data-q]').forEach(r=>{
     const x=QL.find(y=>y.id===r.dataset.q),on=(c,f)=>{const b=r.querySelector(c);if(b)f(b)};
-    on('.qo',b=>restart(b,()=>qOpen(x)));
+    on('.qo',b=>{b.onclick=()=>{b.disabled=true;qOpen(x).finally(()=>{b.disabled=false})}});
     on('.qn',b=>{b.onclick=async()=>{x.ord=Math.max(...QL.map(y=>y.ord))+1;QL.sort((a,c)=>a.ord-c.ord);showQueue();$('#queue .qn')?.focus();try{await qPut(x)}catch(e){console.warn(e)}}});
     on('.qd',b=>confirmTap(b,'再按一次刪除',async()=>{try{await qDel(x.id);showQueue()}catch(e){toast(qErr(e))}}));
     on('.qp',b=>{b.onclick=()=>{S=blank();PDF=null;qid=x.id;renderSetup();const t=$('#src');t.placeholder='把這篇的內容貼在這裡。';t.focus();t.scrollIntoView({block:'center'})}});
@@ -121,8 +121,10 @@ async function qOpen(x){
   }else{S.text=b.text;S.md=b.md;S.title=x.title}
   qid=x.id;
   // with sections to choose from, choose first; the item stays in the list until the reading starts
-  if(S.depth!=='skim'&&sections()){chooseSecs();$('#start').onclick=start;return}   // replacing the reading in progress was confirmed already
-  if(aiState==='on'&&buildChunks().length)start();else renderSetup();
+  if(S.depth!=='skim'&&sections()){chooseSecs();return}
+  if(aiState!=='on'||!buildChunks().length)return renderSetup();
+  try{await parkSaved()}catch(e){console.error(e);renderSetup();return}   // the start button asks before anything is lost
+  start();
 }
 // reading has started: the item leaves the list once its PDF is safely stored with the reading
 async function qStarted(){

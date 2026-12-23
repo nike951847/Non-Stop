@@ -230,6 +230,12 @@ function chunkRects(c){
     if(last&&last.p===b.p&&last.col===b.col&&y0-last.y1<30&&y0>=last.y0-2)last.y1=Math.max(last.y1,y1);
     else out.push({p:b.p,col:b.col,x0:cr[0],x1:cr[1],y0,y1});
   }
+  // a listing or figure whose lines are now full width, now one column: a short piece between two full-width ones belongs to them
+  const near=(a,b)=>a.p===b.p&&b.y0-a.y1<30&&b.y0>=a.y0-2;
+  for(let i=1;i+1<out.length;){
+    const [a,m,z]=[out[i-1],out[i],out[i+1]];
+    if(a.col==='F'&&z.col==='F'&&m.col!=='F'&&m.y1-m.y0<=60&&near(a,m)&&near(m,z)){a.y1=Math.max(a.y1,m.y1,z.y1);a.x0=Math.min(a.x0,m.x0,z.x0);a.x1=Math.max(a.x1,m.x1,z.x1);out.splice(i,2)}else i++;
+  }
   return out.map(r=>({p:r.p,x0:r.x0-5,x1:r.x1+5,y0:r.y0-4,y1:r.y1+4}));
 }
 function chunkFigs(c){

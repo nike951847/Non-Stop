@@ -26,7 +26,7 @@ function sittingOver(){
 }
 function goPause(){
   const did=S.idx+1,n=S.chunks.length,m=Math.max(1,Math.round((S.sess||0)/60000));
-  S.idx++;S.phase='pause';S.ms='';S.work=0;T=null;save();pips();
+  chatCtl?.abort();S.idx++;S.phase='pause';S.ms='';S.work=0;T=null;save();pips();
   $('#main').innerHTML=`<div class="wrap narrow">
    <p class="small">這次讀了 ${m} 分鐘</p>
    <h1>時間到,今天到這裡</h1>
@@ -34,9 +34,25 @@ function goPause(){
    ${ui.actions(`${ui.button('收工,回首頁',{id:'phome',kind:'go'})}${ui.button(`再讀 ${MORE} 分鐘`,{id:'pmore'})}${ui.button('直接看總結',{id:'pdone',kind:'ghost'})}`)}
   </div>`;
   $('#main').scrollTop=0;
-  $('#phome').onclick=()=>{S=blank();PDF=null;renderSetup()};$('#phome').focus();
+  $('#phome').onclick=()=>{stopExpl();S=blank();PDF=null;renderSetup()};$('#phome').focus();
   $('#pmore').onclick=()=>{S.sess=(S.mins-MORE)*60e3;goRead(readSec(S.idx))};
   $('#pdone').onclick=goDone;
+}
+/* ---------- back after a while: what the last chunks were about, before the clock starts ---------- */
+const AWAY=15*60e3, RECAP=3;
+function goRecap(){
+  S.phase='pause';S.ms='';T=null;save();pips();
+  const i=S.idx,a=S.res.map((r,k)=>({r,k})).slice(0,i).filter(o=>o.r?.rounds?.length).slice(-RECAP);
+  $('#main').innerHTML=`<div class="wrap narrow">
+   <p class="small">${esc(S.title||'未命名')}</p>
+   <h1>接著讀第 ${i+1} 段</h1>
+   <p class="lede">先看一下前面讀到哪。按「開始」才計時。</p>
+   <div class="recap">${a.map(({r,k})=>`<section><h2>第 ${k+1} 段</h2>${(r.points||[]).length?`<ul class="pts">${r.points.map(p=>`<li>${esc(p)}</li>`).join('')}</ul>`:`<p>${esc(r.q)}</p>`}${lastGap(r)?`<p class="small">你上次漏掉的:${esc(lastGap(r))}</p>`:''}</section>`).join('')}</div>
+   ${ui.actions(ui.button(`開始讀第 ${i+1} 段`,{id:'rcgo',kind:'go'}),{sticky:true})}
+  </div>`;
+  math($('.recap'));$('#main').scrollTop=0;
+  $('#rcgo').onclick=()=>goRead(readSec(i));$('#rcgo').focus({preventScroll:true});
+  aiReady.then(()=>{if(S.idx!==i||S.phase!=='pause')return;ensureQuestion(i).catch(()=>{});ensureExpl(i)});
 }
 function goWarm(){
   S.phase='warm';S.ms='';save();pips();

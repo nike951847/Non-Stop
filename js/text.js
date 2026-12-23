@@ -102,14 +102,24 @@ function textSections(){
 }
 const isMdText=()=>S.md||isMd(S.text);
 const sections=()=>S.blocks?pdfSections():isMdText()?mdSections(S.text):textSections();
+const secKey=s=>s.name+s.u, isHad=s=>!!S.had?.includes(secKey(s));   // read in an earlier round of the same text
+// what this reading covers; null when there was nothing to choose from
+function scopeOf(){
+  const L=S.depth==='skim'?null:sections(),on=L&&secOn(L);if(!L)return null;
+  const left=L.filter((s,i)=>!on[i]&&!isHad(s)&&(s.app||s.kind!=='skip'));   // acknowledgements are not missed
+  return{keys:L.filter((s,i)=>on[i]).map(secKey),names:L.filter((s,i)=>on[i]).map(s=>s.name),had:L.filter((s,i)=>!on[i]&&isHad(s)).map(s=>s.name),left:left.map(s=>s.name),part:left.some(s=>!s.app)};
+}
+const isPart=()=>!!(S.scope&&(S.scope.part||S.scope.had.length));   // more than an appendix was left out of this reading
+const someNames=(a,n=4)=>a.slice(0,n).join('、')+(a.length>n?`等 ${a.length} 節`:'');
 /* which of them are read. Appendices and acknowledgements are off until chosen. A close reading starts with the method, as much of it as fits the sitting */
 function secOn(L){
   if(!L)return null;
   const sig=S.depth+'|'+L.map(s=>s.name+s.u).join('|');
   if(S.sel?.sig===sig)return S.sel.on;
-  let on=L.map(s=>!s.app&&s.kind!=='skip');
+  let on=L.map(s=>!s.app&&s.kind!=='skip'&&!isHad(s));
+  if(S.had&&!on.some(Boolean))on=L.map(s=>!isHad(s));
   if(S.depth==='deep'&&L.length>2){
-    const cand=L.some(s=>s.kind==='method')?L.map(s=>s.kind==='method'):on;let u=0,full=false;
+    const cand=L.some(s=>s.kind==='method'&&!isHad(s))?L.map(s=>s.kind==='method'&&!isHad(s)):on;let u=0,full=false;
     on=L.map((s,i)=>{if(!cand[i]||full)return false;if(u&&planSecs(u+s.u)>S.mins*60+PAUSE_SLACK){full=true;return false}u+=s.u;return true});
   }
   return on;

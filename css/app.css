@@ -405,3 +405,6 @@ a.btn{display:inline-flex;align-items:center;min-height:var(--tap);border:1px so
 .secs .sn{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
 .secs .num{flex:none}
 .secs .chk{margin:0}
+.parked{margin-bottom:var(--s-4)}
+.parked h2,.recap h2{font-size:var(--t-base);margin:0 0 var(--s-2)}
+.recap section{border-top:1px solid var(--line);padding:var(--s-3) 0}

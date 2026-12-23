@@ -28,7 +28,7 @@ const SAMPLE=`多數學生複習時會重讀課本或畫重點,因為讀第二�
 
 const MINS=[30,45,60];   // minutes for one sitting
 const SRC_MAX=9000;       // characters of a chunk that Claude reads
-const blank=()=>({phase:'setup',sid:'',depth:'normal',mins:60,sess:0,sel:null,title:'',text:'',md:false,file:null,blocks:null,perPage:false,layout:null,chunks:[],verdict:null,recall:null,pending:null,prior:null,bg:null,work:0,brk:true,idx:0,res:[],wipes:0,saves:0,lapses:0,away:0,idle:0,guard:true,spent:0,chars:0,streak:0,best:0,cw:false,ms:'',chat:{},expl:{},explain:true,voice:false,...prefs()});
+const blank=()=>({phase:'setup',sid:'',depth:'normal',mins:60,sess:0,sel:null,scope:null,had:null,at:0,title:'',text:'',md:false,file:null,blocks:null,perPage:false,layout:null,chunks:[],verdict:null,recall:null,pending:null,prior:null,bg:null,work:0,brk:true,idx:0,res:[],wipes:0,saves:0,lapses:0,away:0,idle:0,guard:true,spent:0,chars:0,streak:0,best:0,cw:false,ms:'',chat:{},expl:{},explain:true,voice:false,...prefs()});
 let S=blank();
 let PDF=null, T=null, W=null, qp={}, gradeCtl=null, quitArm=-1e9;
 const D=()=>DEPTH[S.depth];
@@ -42,6 +42,8 @@ let viewing=false;
 const pendingOf=o=>{const p=o?.pending;return p&&(o.res?.[p.k]?.rounds?.length||0)===p.n?p:null};
 const answered=o=>!!(o?.res?.some(r=>r?.rounds?.length)||pendingOf(o));
 // explanations can be asked for again, so they go first when the browser is full
+// for replies that arrive late: true while the reading they were asked for is still the open one
+const mineOf=()=>{const o=S,id=S.sid;return()=>S===o&&S.sid===id&&S.phase!=='setup'};
 function put(key){
   for(const v of [()=>S,()=>({...S,expl:{}})])try{localStorage.setItem(key,JSON.stringify(v()));return true}catch{}
   return false;
@@ -61,8 +63,11 @@ function mergeIn(o){
   if(!pendingOf(S))S.pending=pendingOf(o)?o.pending:null;
 }
 function save(){
+  if(S.phase==='setup')return;   // the start screen is not a reading: writing it would erase the one that was just left
   if(!viewing&&behind())mergeIn(stored(S.sid));
-  const done=S.phase==='done'&&answered(S);
+  const done=S.phase==='done'&&answered(S);S.at=Date.now();
+  // another tab started something else meanwhile: put that aside instead of writing over it
+  if(!done&&!viewing&&readKey(SAVER)?.sid!==S.sid){const k=loadSaved();if(k?.sid&&k.sid!==S.sid)park(k).catch(e=>console.error(e))}
   let ok=put(done?LAST:KEY);
   if(done&&!viewing){
     const k=readKey(KEY),mine=k&&(k.sid||S.sid)===S.sid;   // never drop another reading
@@ -71,6 +76,7 @@ function save(){
   }
   if(viewing)return;
   try{const n=(readKey(SAVER)?.n||0)+1;localStorage.setItem(SAVER,JSON.stringify({sid:S.sid,tab:TAB,n}));seen=n}catch{}
+  if(ok&&(done||PK.some(x=>x.sid===S.sid)))pDel(S.sid);   // it has its own place again
   storeWarn('main',!ok);
   keepNotes(S);
 }

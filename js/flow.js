@@ -9,6 +9,7 @@ function errBox(where,e,retry,kept=false){
 async function start(){
   viewing=false;S.sid=newId();
   S.chunks=buildChunks();if(!S.chunks.length)return;
+  S.scope=scopeOf();
   qStarted();
   if(!S.title&&S.chunks[0].md)S.title=mdTitle(S.text);
   if(!S.title)S.title=(S.text.trim().split('\n')[0]||'').slice(0,30);
@@ -18,7 +19,8 @@ async function start(){
   ensureExpl(0);ensureQuestion(0).catch(()=>{}).then(()=>ensureBg());
   goRead(readSec(0));
 }
-async function resume(){
+async function resume(at=S.at){
+  const long=Date.now()-(at||0)>AWAY;
   S.sess=0;
   if(!S.sid)S.sid=newId();
   seen=readKey(SAVER)?.n||0;
@@ -36,11 +38,13 @@ async function resume(){
     if(S.phase==='grade'&&S.pending===pd)goGrade(pd.q,pd.a,!!pd.voice,pd.raw);
     return;
   }
-  if(S.phase==='break'||S.phase==='warm')goWarm();
+  if((S.phase==='break'||S.phase==='warm')&&!long)goWarm();
+  else if(S.phase==='break'||S.phase==='warm'){S.idx++;goRecap()}
   else if(S.phase==='rfb'&&S.recall?.score!=null)goRecallFb();
   else if(S.phase==='rgrade'&&S.recall)goRecallGrade(S.recall.a||'',!!S.recall.voice,S.recall.raw);
   else if(FIN.includes(S.phase)){S.recall=null;goRecall()}
-  else if(S.res[S.idx]?.rounds?.length)goFb();else goRead(readSec(S.idx));
+  else if(S.res[S.idx]?.rounds?.length)goFb();
+  else if((long||S.phase==='pause')&&S.res.slice(0,S.idx).some(r=>r?.rounds?.length))goRecap();else goRead(readSec(S.idx));
 }
 const slideMode=c=>!!(PDF&&S.perPage&&c.pages?.length);
 // a chunk touching a messy page shows whole pages instead of crops

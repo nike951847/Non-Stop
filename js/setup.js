@@ -34,6 +34,7 @@ function renderSetup(){
   <h1>讀一段,講一段</h1>
   <p class="lede">先選這次要讀多久,文章會切成讀得完的段落。每段先讀,再看著原文、用自己的話回答 Claude 的問題;看不懂可以隨時問 Claude。開始寫就不能停,停 ${GRACE} 秒文字就清空(語音模式 ${VGRACE} 秒),馬上再打 ${BACK_N} 個字才會回來。只能往前,不能跳段。</p>
   ${saved?`<div class="file"><b>上次讀到:${esc(saved.title||'未命名')}・第 ${saved.idx+1}/${saved.chunks.length} 段</b>${saved.file?.kind==='pdf'?`<button id="resume" class="go">繼續</button><button id="repdf">重新選 PDF 繼續</button><input id="fi2" type="file" accept=".pdf,application/pdf" hidden>`:'<button id="resume" class="go">繼續</button>'}<button id="drop" class="ghost">捨棄</button></div>`:''}
+  <div id="parked"></div>
   <div id="rvbox"></div>
   <div class="seg" id="mseg" role="radiogroup" aria-label="這次讀多久">${MINS.map(m=>`<button role="radio" data-m="${m}" aria-checked="${S.mins===m}">${m} 分鐘</button>`).join('')}</div>
   <div class="seg" id="dseg" role="radiogroup" aria-label="閱讀深度">${Object.entries(DEPTH).map(([k,d])=>`<button role="radio" data-k="${k}" aria-checked="${S.depth===k}">${d.name}</button>`).join('')}</div>
@@ -52,9 +53,9 @@ function renderSetup(){
   <p class="status" id="st"></p>
   <div id="logbox"></div>
   </div>`;
-  showLog();showReview();logLoad();showQueue();idbClean();
+  showLog();showReview();logLoad();showQueue();showParked();pLoad();idbClean();
   const on=(id,ev,fn)=>{const el=$(id);if(el)el.addEventListener(ev,fn)};
-  on('#src','input',e=>{S.text=e.target.value;S.prior=null;if(!S.text.trim()){S.title='';S.md=false;if(QL.find(x=>x.id===qid)?.kind!=='url')qid=null}updEst()});
+  on('#src','input',e=>{S.text=e.target.value;S.prior=null;S.had=null;if(!S.text.trim()){S.title='';S.md=false;if(QL.find(x=>x.id===qid)?.kind!=='url')qid=null}updEst()});
   on('#src','paste',e=>takeClip(e,e.clipboardData));
   document.querySelectorAll('#mseg button').forEach(b=>b.onclick=()=>{S.mins=+b.dataset.m;document.querySelectorAll('#mseg button').forEach(x=>x.setAttribute('aria-checked',x===b));savePrefs();updEst();qTimes()});
   document.querySelectorAll('#dseg button').forEach(b=>b.onclick=()=>{S.depth=b.dataset.k;document.querySelectorAll('#dseg button').forEach(x=>x.setAttribute('aria-checked',x===b));$('#dds').textContent=D().ds;savePrefs();updEst();qTimes()});
@@ -65,12 +66,12 @@ function renderSetup(){
   on('#pick','click',()=>$('#fi').click());
   on('#fi','change',e=>takeFiles(e.target.files));
   on('#keep','click',qKeep);
-  on('#demo','click',()=>{qid=null;S.prior=null;S.md=false;S.text=SAMPLE;S.title='範例:檢索練習與長期記憶';$('#src').value=SAMPLE;updEst()});
+  on('#demo','click',()=>{qid=null;S.prior=null;S.had=null;S.md=false;S.text=SAMPLE;S.title='範例:檢索練習與長期記憶';$('#src').value=SAMPLE;updEst()});
   const m=$('#main');
   m.ondragover=e=>{e.preventDefault();$('#src')?.classList.add('over')};
   m.ondragleave=()=>$('#src')?.classList.remove('over');
   m.ondrop=e=>{e.preventDefault();$('#src')?.classList.remove('over');const fs=e.dataTransfer.files;if(S.phase!=='setup')return;if(fs.length)takeFiles(fs);else if($('#src')){$('#src').focus();if(!takeClip(e,e.dataTransfer))typeIn(e.dataTransfer.getData('text/plain'))}};
-  on('#rmfile','click',()=>{qid=null;S.prior=null;S.file=null;S.blocks=null;S.layout=null;PDF=null;renderSetup()});
+  on('#rmfile','click',()=>{qid=null;S.prior=null;S.had=null;S.file=null;S.blocks=null;S.layout=null;PDF=null;renderSetup()});
   restart($('#start'),start);
   on('#resume','click',()=>{const o=loadSaved();if(!o){renderSetup();return}Object.assign(S,o);PDF=null;resume()});   // read again: another tab may have gone on since
   on('#repdf','click',()=>$('#fi2').click());
@@ -78,7 +79,7 @@ function renderSetup(){
     try{const doc=await openPdf(f);if(f.name!==saved.file.name)toast('檔名和上次不同,頁面圖可能對不上。');Object.assign(S,saved);S.file.key=pdfKey(f);PDF=doc;resume()}
     catch(err){console.error(err);toast('讀取檔案失敗:'+(err.message||err));busy('');idbClean()}
     finally{pdfOpening=null}});
-  if(saved)confirmTap($('#drop'),'再按一次捨棄',()=>{try{localStorage.removeItem(KEY)}catch{};renderSetup();if(answered(saved))toast('已捨棄,寫過的回答留在「讀過的」')});
+  if(saved)confirmTap($('#drop'),'再按一次捨棄',()=>{try{localStorage.removeItem(KEY)}catch{};if(saved.sid)pDel(saved.sid);renderSetup();if(answered(saved))toast('已捨棄,寫過的回答留在「讀過的」')});
   if(last){
     if($('#olon'))restart($('#olon'),()=>{S=Object.assign(blank(),last);PDF=null;goOn()});
     confirmTap($('#dlast'),'再按一次刪除',()=>{dropLast();renderSetup()});
@@ -103,10 +104,10 @@ function chooseSecs(){
 function showSecs(L){
   const el=$('#secs');if(!el)return;
   if(!L||S.depth==='skim'){el.innerHTML='';el.dataset.sig='';return}
-  const on=secOn(L),sig=S.depth+L.map(s=>s.name+s.u).join('|'),t=planT(L.reduce((n,s,i)=>n+(on[i]?s.u:0),0)),mins=s=>`${minText(s.u/10+s.u/t*askSecs())} 分`;
+  const on=secOn(L),sig=S.depth+(S.had||[]).length+L.map(s=>s.name+s.u).join('|'),t=planT(L.reduce((n,s,i)=>n+(on[i]?s.u:0),0)),mins=s=>`${minText(s.u/10+s.u/t*askSecs())} 分`;
   if(el.dataset.sig!==sig){
     el.dataset.sig=sig;
-    el.innerHTML=`<details class="secs"${secOpen??S.depth==='deep'?' open':''}><summary></summary>${L.map((s,i)=>`<label class="row chk nowrap"><input type="checkbox" data-i="${i}"><span class="sn">${esc(s.name)}</span><span class="small num"></span></label>`).join('')}</details>`;
+    el.innerHTML=`<details class="secs"${secOpen??S.depth==='deep'?' open':''}><summary></summary>${L.map((s,i)=>`<label class="row chk nowrap"><input type="checkbox" data-i="${i}"><span class="sn">${esc(s.name)}${isHad(s)?'<span class="small">・讀過</span>':''}</span><span class="small num"></span></label>`).join('')}</details>`;
     el.querySelector('summary').onclick=()=>{secOpen=!el.firstChild.open};
     el.querySelectorAll('input').forEach(x=>x.onchange=()=>{const now=[...secOn(L)];now[+x.dataset.i]=x.checked;S.sel={sig:S.depth+'|'+L.map(s=>s.name+s.u).join('|'),on:now};updEst()});
   }
@@ -147,7 +148,7 @@ async function textFile(f){
 }
 async function loadFile(f,quiet=false){
   const ext=(f.name.split('.').pop()||'').toLowerCase();
-  S.prior=null;qid=null;
+  S.prior=null;S.had=null;qid=null;
   try{
     if(ext==='pdf')await loadPdf(f);
     else if(ext==='pptx')await loadPptx(f);
@@ -181,17 +182,17 @@ function takeClip(e,dt){
   typeIn(r.md);el.scrollTop=0;toast('已轉成 Markdown');return true;
 }
 function idb(){return new Promise((ok,no)=>{const r=indexedDB.open('feynman-read',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
-// one stored PDF per reading that may still need it: the one in progress, the last summary, the one on screen, and the one being opened
+// one stored PDF per reading that may still need it: the one in progress, those put aside, the last summary, the one on screen, and the one being opened
 const pdfKey=f=>`${f.name}|${f.size}`;
-async function idbPut(v){try{const db=await idb();await new Promise((ok,no)=>{const t=db.transaction('f','readwrite');const st=t.objectStore('f'),key=pdfKey(v);st.put(v,key);
-  prunePdfs(st,key);t.oncomplete=ok;t.onerror=()=>no(t.error)})}catch(e){console.warn(e)}}
+async function idbPut(v){try{const heads=await parkHeads().catch(()=>null),db=await idb();await new Promise((ok,no)=>{const t=db.transaction('f','readwrite');const st=t.objectStore('f'),key=pdfKey(v);st.put(v,key);
+  if(heads)prunePdfs(st,key,heads);t.oncomplete=ok;t.onerror=()=>no(t.error)})}catch(e){console.warn(e)}}
 let pdfOpening=null;   // key of a PDF being read in; nothing else points at it yet
-function prunePdfs(st,key){
-  const keep=new Set([key,pdfOpening,...[loadSaved(),loadLast(),S].filter(o=>o?.file?.kind==='pdf').map(o=>o.file.key||'pdf')]);
+function prunePdfs(st,key,heads=[]){
+  const keep=new Set([key,pdfOpening,...[...heads,...PK].map(x=>x.pdf),...[loadSaved(),loadLast(),S].filter(o=>o?.file?.kind==='pdf').map(o=>o.file.key||'pdf')]);
   const ks=st.getAllKeys();ks.onsuccess=()=>ks.result.forEach(k=>{if(!keep.has(k))st.delete(k)});
 }
 // a discarded reading takes its PDF with it; runs each time the start screen is drawn
-async function idbClean(){try{await pdfSaved;const db=await idb();await new Promise((ok,no)=>{const t=db.transaction('f','readwrite');prunePdfs(t.objectStore('f'));t.oncomplete=ok;t.onerror=()=>no(t.error)});db.close()}catch(e){console.warn(e)}}
+async function idbClean(){try{await pdfSaved;const heads=await parkHeads(),db=await idb();await new Promise((ok,no)=>{const t=db.transaction('f','readwrite');prunePdfs(t.objectStore('f'),null,heads);t.oncomplete=ok;t.onerror=()=>no(t.error)});db.close()}catch(e){console.warn(e)}}
 async function idbGet(key='pdf'){try{const db=await idb();return await new Promise((ok,no)=>{const q=db.transaction('f').objectStore('f').get(key);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})}catch{return null}}
 async function openPdfData(buf){
   busy('載入 PDF 解析器…');

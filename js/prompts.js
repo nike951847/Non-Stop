@@ -11,6 +11,13 @@ function earlier(i,withAnswers){
   }
   return out.length?out.join('\n'):'';
 }
+// a reading of some sections only: neither the question nor the grade may depend on the others
+function scopeBlock(){
+  if(!isPart())return '';
+  const c=S.scope,l=a=>a.slice(0,30).map(x=>cut(x,70)).join('、');
+  return `學習者這次只讀這些章節:${l(c.names)}。${c.had.length?`之前已經讀過:${l(c.had)}。`:''}${c.left.length?`沒讀過的章節:${l(c.left)}。出題不要用到沒讀過的章節才有的內容;批改時,那些內容沒寫到不算缺漏。`:''}
+`;
+}
 function qPrompt(i){
   const d=D(),c=S.chunks[i],prev=earlier(i,false),pr=priorText();
   return `你是一位使用費曼學習法的家教。學習者正依序逐段閱讀一份文件,剛讀完第 ${i+1}/${S.chunks.length} 段。作答時原文和頁面圖仍然看得到(開卷),但要在限時內不停筆、用自己的話打字回答。
@@ -37,7 +44,7 @@ ${c.md&&/!\[/.test(c.t)?'本段是 Markdown,「![說明]()」代表原文有一�
 只回 JSON,格式:{"skip":false,"question":"…","points":["…","…"]}
 
 文件標題:${S.title||'(未命名)'}
-${bgBlock()}${prev?'前面段落已經問過的題目與要點:\n'+prev+'\n\n':''}本段原文:
+${scopeBlock()}${bgBlock()}${prev?'前面段落已經問過的題目與要點:\n'+prev+'\n\n':''}本段原文:
 """
 ${forAI(c).slice(0,SRC_MAX)||NOTEXT}
 """`;
@@ -50,7 +57,7 @@ function gPrompt(i,q,a,left,voice){
     :'follow_up 一律為空字串。';
   return `你是費曼學習法的家教,要批改學習者「用自己的話」寫的解釋。學習者是開卷作答(原文和頁面圖看得到),在限時壓力下打字(一停筆文字就會被清空),所以不要因錯字、口語或句子不完整扣分,只評理解。${voice?'這輪回答是語音輸入的辨識結果(已轉成繁體),可能有聽錯的字、同音字、術語被拆開或寫成中文音譯、缺標點。先對照原文和要點還原學習者原本說的話,再依還原後的意思評分;同音字、術語寫法、語助詞和斷句都不扣分。':''}照抄或只改幾個字的原文不算理解:own_words 給低分,score 不超過 60。
 閱讀深度:${d.name}。評分標準:${d.rubric}。
-${bgBlock()}
+${scopeBlock()}${bgBlock()}
 本段原文:
 """
 ${forAI(c).slice(0,SRC_MAX)||NOTEXT}
@@ -96,7 +103,8 @@ async function askQuestion(i){
 }
 function ensureQuestion(i){
   if(i>=S.chunks.length||S.res[i]?.q||S.res[i]?.skip)return Promise.resolve();
-  if(!qp[i])qp[i]=askQuestion(i).then(r=>{if(r.skip)exCtl[i]?.abort();S.res[i]=r.skip?{skip:true,reason:r.reason,rounds:[]}:{q:r.q,points:r.points,rounds:[]};save()},e=>{delete qp[i];noteDead(e);throw e});
+  const mine=mineOf(),Q=qp;
+  if(!qp[i])qp[i]=askQuestion(i).then(r=>{if(!mine())return;if(r.skip)exCtl[i]?.abort();S.res[i]=r.skip?{skip:true,reason:r.reason,rounds:[]}:{q:r.q,points:r.points,rounds:[]};save()},e=>{delete Q[i];noteDead(e);throw e});
   return qp[i];
 }
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));

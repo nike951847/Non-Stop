@@ -8,7 +8,7 @@ function goRecall(){
   $('#main').innerHTML=`<div class="wrap narrow">
    <p class="small">最後一步・閉卷回想</p>
    <h1>闔上原文,從頭講一遍</h1>
-   <p class="lede">不看原文,寫下這篇在講什麼:要解決什麼問題、方法怎麼做、結果如何。只寫你記得的,想不起來就跳過,不用照順序。${sec} 秒,停筆一樣會清空。</p>
+   <p class="lede">不看原文,寫下${isPart()?`這次讀的章節(${esc(someNames(S.scope.names))})在講什麼:要解決什麼、怎麼做、為什麼這樣做`:'這篇在講什麼:要解決什麼問題、方法怎麼做、結果如何'}。只寫你記得的,想不起來就跳過,不用照順序。${sec} 秒,停筆一樣會清空。</p>
    <p class="small">先回想再對照,比重讀更記得住。Claude 會比對每段的要點,告訴你記得哪些、漏了哪些。</p>
    ${ui.actions(`<button id="rgo" class="go">開始回想(${sec} 秒)</button><button id="rskip" class="ghost">跳過,直接看總結</button>`)}
   </div>`;
@@ -22,10 +22,10 @@ function recallWrite(sec){
    <section class="ww">
     ${ui.writeBox({label:'閉卷回想',hint:`${Math.round(sec/2)} 秒後可以提早交`})}
    </section></div></div>`;
-  $('#qq').textContent=`這篇在講什麼?問題、方法怎麼做、結果。`;
-  bindWriteBox($('#wr'),{q:RECALL_Q,dur:sec*1000,cb:a=>goRecallGrade(a,S.voice&&!!a)});
+  $('#qq').textContent=recallQ();
+  bindWriteBox($('#wr'),{q:'閉卷回想:'+recallQ(),dur:sec*1000,cb:a=>goRecallGrade(a,S.voice&&!!a)});
 }
-const RECALL_Q='閉卷回想:這篇在講什麼?問題、方法怎麼做、結果。';
+const recallQ=()=>isPart()?`這次讀的章節在講什麼?要解決什麼、怎麼做、為什麼。(${someNames(S.scope.names)})`:'這篇在講什麼?問題、方法怎麼做、結果。';
 function recallPrompt(a,voice){
   let budget=14000;
   const parts=S.chunks.map((c,k)=>{
@@ -33,10 +33,10 @@ function recallPrompt(a,voice){
     const t=cut(forAI(c),Math.min(900,Math.max(200,budget/S.chunks.length)));
     return `【第 ${k+1} 段${c.stage?'・'+STAGES[c.stage]:''}】\n題目:${cut(r.q,120)}\n要點:${(r.points||[]).join(';')}\n原文摘錄:${t}`;
   }).filter(Boolean).join('\n\n');
-  return `你是費曼學習法的家教。學習者剛依序讀完一份文件(${D().name}),現在原文已經收起來,要「閉卷」憑記憶寫下整份文件在講什麼。這是自由回想,在限時壓力下不停筆打字(一停筆文字就會被清空),所以不要因錯字、口語、順序或句子不完整扣分。${voice?'這是語音輸入,已轉成繁體,但可能有同音字或術語聽錯:能從上下文判斷原意就照原意算。':''}
+  return `你是費曼學習法的家教。學習者剛依序讀完一份文件${isPart()?'的幾個章節':''}(${D().name}),現在原文已經收起來,要「閉卷」憑記憶寫下${isPart()?'這些章節':'整份文件'}在講什麼。這是自由回想,在限時壓力下不停筆打字(一停筆文字就會被清空),所以不要因錯字、口語、順序或句子不完整扣分。${voice?'這是語音輸入,已轉成繁體,但可能有同音字或術語聽錯:能從上下文判斷原意就照原意算。':''}
 
 文件標題:${S.title||'(未命名)'}
-各段的題目、要點與原文摘錄:
+${scopeBlock()}各段的題目、要點與原文摘錄:
 ${parts}
 
 學習者的閉卷回想:
@@ -45,7 +45,7 @@ ${a}
 """
 
 請比對回想內容和各段要點。評分原則:
-- 看的是整體主線:這篇要解決什麼問題、方法的核心怎麼運作、主要結果或結論。主線講對、講得出因果,就可以拿到 70 分以上;細節和數字是加分。
+- 看的是整體主線:${isPart()?'這些章節要解決什麼、核心怎麼運作、為什麼這樣做。整篇的動機、實驗結果和結論如果不在讀過的章節裡,沒寫到不扣分,也不要列進 missed':'這篇要解決什麼問題、方法的核心怎麼運作、主要結果或結論'}。主線講對、講得出因果,就可以拿到 70 分以上;細節和數字是加分。
 - 意思正確就算記得,用詞和原文不同沒關係。不確定時用對學習者有利的解讀。
 - 只有確定和原文矛盾的才算記錯,而且要引用學習者寫的那句話。
 covered:回想中講對的重點,最多 6 條,每條一句。
@@ -113,4 +113,9 @@ function toDeep(){
     items:S.res.map((r,k)=>r?.rounds?.length?{stage:S.chunks[k]?.stage||'',q:r.q,a:r.rounds.map(x=>x.a).filter(Boolean).join(' / '),score:chunkScore(r),gap:lastGap(r)}:null).filter(Boolean)};
   S.depth='deep';chooseSecs();
   toast('挑要精讀的章節,再按開始閱讀。會參考略讀時的回答,不重複問');
+}
+// the same text again, with the sections that are still unread
+function toMore(){
+  S.had=[...new Set([...(S.had||[]),...S.scope.keys])];S.sel=null;chooseSecs();
+  toast('讀過的章節已經取消勾選');
 }

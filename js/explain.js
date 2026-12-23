@@ -142,16 +142,17 @@ function bigSvg(html){
 }
 function ensureExpl(i){
   if(!S.explain||i>=S.chunks.length||ep[i]||S.expl?.[i])return;
+  const mine=mineOf(),E=ep;
   ep[i]=(async()=>{
     if(S.res[i]?.skip||!S.explain){delete ep[i];showEx(i);return}
     const rec=(S.expl||(S.expl={}))[i]={text:''};
     showEx(i);
     const ctl=exCtl[i]=new AbortController();
     if(i>0){ensureBg();await bgReady()}
-    if(ctl.signal.aborted){if(S.expl?.[i]===rec)delete S.expl[i];delete ep[i];delete exCtl[i];return}
-    try{const r=await askText(i,explPrompt(i),{...OPUS,effort:'high',signal:ctl.signal,onText:({text})=>{rec.text=text;showEx(i)}});rec.text=r.text}
+    if(ctl.signal.aborted){if(S.expl?.[i]===rec)delete S.expl[i];delete E[i];if(exCtl[i]===ctl)delete exCtl[i];return}
+    try{const r=await askText(i,explPrompt(i),{...OPUS,effort:'high',signal:ctl.signal,onText:({text})=>{rec.text=text;if(mine())showEx(i)}});rec.text=r.text}
     catch(e){if(e?.code==='cancelled'){if(S.expl?.[i]===rec)delete S.expl[i]}else{noteDead(e);if(e?.text)rec.text=e.text;else rec.err=errText(e)}}
-    finally{delete ep[i];delete exCtl[i];save();showEx(i);if(i===S.idx&&!S.res[i]?.skip)ensureExpl(i+1)}
+    finally{delete E[i];if(exCtl[i]===ctl)delete exCtl[i];if(!mine())return;save();showEx(i);if(i===S.idx&&!S.res[i]?.skip)ensureExpl(i+1)}
   })();
 }
 
