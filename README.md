@@ -56,3 +56,15 @@
 
 ## 發布
 每次修改先 commit,再發布到 artifact,版本說明和 commit 訊息對應。
+
+## 參考來源
+這個工具借用下面這些想法,程式、介面和文字是另外寫的,和這些作者或單位沒有關係。
+
+- 停筆就清空:[The Most Dangerous Writing App](https://github.com/maebert/themostdangerouswritingapp)(Manuel Ebert)。
+- 用自己的話講給別人聽,再找出卡住的地方:一般稱為費曼學習法。
+- 學習方法的整體想法:[Learning How to Learn](https://www.coursera.org/learn/learning-how-to-learn)(Barbara Oakley、Terrence Sejnowski)。
+- 解釋的寫作規範:參考 [ASD-STE100](https://www.asd-ste100.org/) 的原則,改寫成適合中文的簡短規則,不是官方版本,也沒有收錄規範原文。ASD-STE100 是 ASD(布魯塞爾)的著作和商標。
+- 閉卷回想和隔幾天複習的設計依據:[Roediger & Karpicke 2006](https://pubmed.ncbi.nlm.nih.gov/16507066/)、[Karpicke & Blunt 2011](https://pubmed.ncbi.nlm.nih.gov/21252317/)、[Dunlosky 等 2013](https://www.psychologicalscience.org/journals/pspi/1529100612453266/)。這些研究沒有測過這個工具,不能當作它有效的證明。
+
+## 授權
+程式和文字採用 [MIT 授權](LICENSE)。外部元件(pdf.js、JSZip、KaTeX、DOMPurify、OpenCC)和 Google Fonts 的字型從 CDN 載入,沒有放在這個 repo,各自依原本的授權。你放進去讀的文章不受這個授權影響。

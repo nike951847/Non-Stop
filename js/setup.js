@@ -68,7 +68,7 @@ function renderSetup(){
   on('#pick','click',()=>$('#fi').click());
   on('#fi','change',e=>takeFiles(e.target.files));
   on('#keep','click',qKeep);
-  on('#demo','click',()=>{qid=null;S.prior=null;S.had=null;S.md=false;S.text=SAMPLE;S.title='範例:檢索練習與長期記憶';$('#src').value=SAMPLE;updEst()});
+  on('#demo','click',()=>{qid=null;S.prior=null;S.had=null;S.md=false;S.text=SAMPLE;S.title='範例:公車為什麼常常一次來兩班';$('#src').value=SAMPLE;updEst()});
   const m=$('#main');
   m.ondragover=e=>{e.preventDefault();$('#src')?.classList.add('over')};
   m.ondragleave=()=>$('#src')?.classList.remove('over');
