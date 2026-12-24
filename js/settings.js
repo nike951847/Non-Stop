@@ -1,6 +1,6 @@
 /* Non-stop · personal settings: what to tell Claude, how much pressure, which language. Kept in this browser with the other preferences; can be copied to someone else as text */
-const MY=['ask','wmul','grace','lang'];   // the values themselves are checked in core.js, cleanPrefs()
-const MY_BASE={ask:'',wmul:1,grace:GRACE,lang:'zh-TW'};
+const MY=['explain','voice','brk','guard','ask','wmul','grace','lang'];   // the values themselves are checked in core.js, cleanPrefs()
+const MY_BASE={explain:true,voice:false,brk:true,guard:true,ask:'',wmul:1,grace:GRACE,lang:'zh-TW'};
 const MY_TAG='Non-stop 設定';
 const wmulName=v=>v===1?'標準':`${v} 倍`, graceName=v=>v?`${v} 秒`:'不清空', langOf=k=>LANGS.find(l=>l[0]===k)||LANGS[0];
 // seconds without typing before the text is wiped; 0 = never
@@ -19,22 +19,26 @@ function ownNote(kind){
 }
 
 /* ---------- start screen ---------- */
-const mySum=()=>[S.ask?.trim()?'有給 Claude 的要求':'',S.wmul!==1?`作答時間 ${wmulName(S.wmul)}`:'',S.grace!==GRACE?(S.grace?`停 ${S.grace} 秒清空`:'不清空'):'',S.lang!=='zh-TW'?langOf(S.lang)[1]:''].filter(Boolean).join('、');
+const mySum=()=>[S.explain?'':'不附解釋',S.voice?'語音模式':'',S.brk?'':'不休息',S.guard?'':'不防掛機',S.ask?.trim()?'有給 Claude 的要求':'',S.wmul!==1?`作答時間 ${wmulName(S.wmul)}`:'',S.grace!==GRACE?(S.grace?`停 ${S.grace} 秒清空`:'不清空'):'',S.lang!=='zh-TW'?langOf(S.lang)[1]:''].filter(Boolean).join('、');
 const mySeg=(id,label,opts,v)=>`<p class="fl" id="${id}l">${label}</p><div class="seg${opts.length>3?' n4':''}" id="${id}" role="radiogroup" aria-labelledby="${id}l">${opts.map(([k,n])=>`<button role="radio" data-v="${k}" aria-checked="${k===v}">${n}</button>`).join('')}</div>`;
+const MY_CHK=[['exo','explain','每段附上 Claude 的解釋(Opus,簡明寫法)'],['vo0','voice','語音模式:用系統聽寫回答,自動校正術語'],['bk0','brk','每專心 20 分鐘,休息 60 秒(不離開頁面)'],['gd0','guard','看回饋時防掛機:太久沒動靜會提醒,再不動就扣專注度']];
 let myOpen=false;
 function showMy(){
   const el=$('#mybox');if(!el)return;
-  el.innerHTML=`<details class="secs my"${myOpen?' open':''}><summary>個人設定<span class="small" id="mysum"></span></summary>
+  el.innerHTML=`<details class="secs my"${myOpen?' open':''}><summary>設定<span class="small" id="mysum"></span></summary>
+   ${MY_CHK.map(([id,k,t])=>`<label class="row chk nowrap"><input id="${id}" type="checkbox"${S[k]?' checked':''}> ${t}</label>`).join('')}
    <label class="fl" for="myask">給 Claude 的要求</label>
    <textarea id="myask" rows="3" maxlength="${ASK_MAX}" placeholder="例如:我是大三學生,沒學過機率。多考方法為什麼有效,例子用日常生活。">${esc(S.ask)}</textarea>
    <p class="small">出題、解釋和回饋都會參考,不影響評分標準。</p>
    ${mySeg('mywmul','作答時間',WMULS.map(v=>[v,wmulName(v)]),S.wmul)}
    ${mySeg('mygrace','停筆多久清空',GRACES.map(v=>[v,graceName(v)]),S.grace)}
+   <p class="small">清空後馬上再打 ${BACK_N} 個字會回來。語音模式至少等 ${VGRACE} 秒。</p>
    ${mySeg('mylang','Claude 用的語言',LANGS,S.lang)}
    <p class="small">題目、解釋和回饋會用這個語言;介面還是中文。你可以用任何語言回答。</p>
    ${ui.actions(ui.button('複製設定',{id:'mycopy'})+ui.button('貼上設定',{id:'mypaste',attrs:'aria-expanded="false"'})+ui.button('恢復預設',{id:'myreset',kind:'ghost'}),{tight:true})}
    <div id="myio"></div></details>`;
   const d=el.firstChild;d.ontoggle=()=>{myOpen=d.open};
+  MY_CHK.forEach(([id,k])=>{$('#'+id).onchange=e=>{S[k]=e.target.checked;myChanged();if(k==='voice'&&S.voice)loadCC().catch(()=>{})}});
   $('#myask').oninput=e=>{S.ask=e.target.value;myChanged()};
   for(const [id,k] of [['mywmul','wmul'],['mygrace','grace'],['mylang','lang']])document.querySelectorAll(`#${id} button`).forEach(b=>b.onclick=()=>{
     S[k]=k==='lang'?b.dataset.v:+b.dataset.v;document.querySelectorAll(`#${id} button`).forEach(x=>x.setAttribute('aria-checked',x===b));myChanged()});

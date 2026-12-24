@@ -142,20 +142,17 @@ function goDone(){
     ${ui.actions(`${ui.button('挑章節精讀',{id:'todeep',kind:'go'})}<span class="small">會帶入略讀的回答,精讀不重複問同樣的角度</span>`,{id:'tdw',hidden:S.verdict?.v!=='deep'})}</section>`:''}
    <section><h2>每段分數</h2><div class="bars">${S.chunks.map((c,k)=>{const v=chunkScore(S.res[k]);return `<div class="br"><span class="small num">${k+1}</span><div class="t"${v==null?'':` style="--p:${v/100}"`}><span>${esc(S.res[k]?.skip?'不出題:'+S.res[k].reason:(c.t||'(頁面圖)').slice(0,60))}</span><b class="bt"><i></i></b></div><span class="num">${v??(S.res[k]?.skip?'略':'—')}</span>${v!=null&&v<LOW?ui.button('回去看',{kind:'ghost look-btn',attrs:`data-k="${k}" aria-expanded="false" aria-controls="lk${k}"`}):'<span></span>'}</div>${v!=null&&v<LOW?lookOf(k):''}`}).join('')}</div></section>
    ${best?`<section class="best"><h2>答得最好的一段</h2><p><b>第 ${best.k+1} 段(${best.v} 分)</b>:${esc(best.g)}</p></section>`:''}
-   <section class="review"><h2>最該回頭看的地方</h2>${gaps.length?`<ul class="pts">${gaps.map(o=>`<li><b>第 ${o.k+1} 段(${o.v} 分)</b>:${esc(o.g)}</li>`).join('')}</ul>${ui.button('存成檔案',{id:'rvsave'})}<div id="rvo"></div>`:'<p>沒有明顯的缺口。</p>'}</section>
-   ${open>=0?ui.actions(`${ui.button(goOnText(S),{id:'goon',kind:'go'})}<span class="small">${pendingOf(S)?'你的回答已經存好,還沒批改':`還有 ${n-done} 段沒讀`}</span>`):''}
-   ${left.length?ui.actions(ui.button(part?'接著讀其他章節':left.length===1&&left[0]==='附錄'?'接著讀附錄':'接著讀沒讀的部分',{id:'more2',kind:part?'go':''})):''}
-   ${ui.actions(`${ui.button('複製筆記',{id:'cp'})}${ui.button('複製完整筆記',{id:'cpf',kind:'ghost'})}${ui.button('同一份再讀一次',{id:'again'})}${ui.button('讀新的一份',{id:'new',kind:open<0&&!part?'go':''})}`)}
+   <section class="review"><h2>最該回頭看的地方</h2>${gaps.length?`<ul class="pts">${gaps.map(o=>`<li><b>第 ${o.k+1} 段(${o.v} 分)</b>:${esc(o.g)}</li>`).join('')}</ul>`:'<p>沒有明顯的缺口。</p>'}</section>
+   ${ui.actions(`${open>=0?ui.button(goOnText(S),{id:'goon',kind:'go'}):part?ui.button('接著讀其他章節',{id:'more2',kind:'go'}):''}${ui.button('存筆記',{id:'nsave'})}${ui.button('讀新的一份',{id:'new',kind:open<0&&!part?'go':''})}${open>=0?`<span class="small">${pendingOf(S)?'你的回答已經存好,還沒批改':`還有 ${n-done} 段沒讀`}</span>`:''}`)}
+   <details class="more"><summary>更多</summary>${ui.actions(`${left.length&&(open>=0||!part)?ui.button(part?'接著讀其他章節':left.length===1&&left[0]==='附錄'?'接著讀附錄':'接著讀沒讀的部分',{id:'more2'}):''}${gaps.length?ui.button('只存要回頭看的',{id:'rvsave'}):''}${ui.button('複製精簡筆記',{id:'cp'})}${ui.button('複製完整筆記',{id:'cpf'})}${ui.button('同一份再讀一次',{id:'again'})}`,{tight:true})}</details>
    <div id="cpo"></div>
   </div>`;
   document.querySelectorAll('.look-btn').forEach(b=>b.onclick=()=>{const el=$('#lk'+b.dataset.k),open=el.hidden;el.hidden=!open;b.setAttribute('aria-expanded',open);b.textContent=open?'收起':'回去看'});
-  if($('#rvsave'))$('#rvsave').onclick=async()=>{
-    const md=reviewMd(gaps),name=((S.title||'').replace(/[\\/:*?"<>|\x00-\x1f]/g,'').trim().slice(0,80)||'閱讀筆記')+'-回頭看.md';
-    const how=await saveFile(name,md);
+  const toFile=async(tail,md)=>{
+    const how=await saveFile(((S.title||'').replace(/[\\/:*?"<>|\x00-\x1f]/g,'').trim().slice(0,80)||'閱讀筆記')+tail+'.md',md);
     if(how==='saved')return toast('已存成檔案');
     if(how==='declined')return toast('沒有存檔');
-    try{await navigator.clipboard.writeText(md);toast('這裡不能存檔,已改成複製')}
-    catch{$('#rvo').innerHTML='<textarea id="rvout" readonly></textarea>';$('#rvout').value=md;$('#rvout').select();toast('這裡不能存檔,請從下方框框手動複製')}
+    copyMd(md,'這裡不能存檔,已改成複製','這裡不能存檔,請從下方框框手動複製');
   };
   mathAll();
   if($('#vd')){
@@ -164,14 +161,16 @@ function goDone(){
     $('#todeep').onclick=toDeep;
     $('#vwhy').oninput=e=>{S.verdict={...S.verdict,why:e.target.value};save()};
   }
-  const copyMd=async(md,msg)=>{
+  const copyMd=async(md,msg,no='請從下方框框手動複製')=>{
     try{await navigator.clipboard.writeText(md);toast(msg)}
-    catch{$('#cpo').innerHTML='<textarea id="copyout" readonly></textarea>';$('#copyout').value=md;$('#copyout').select();toast('請從下方框框手動複製')}
+    catch{$('#cpo').innerHTML='<textarea id="copyout" readonly></textarea>';$('#copyout').value=md;$('#copyout').select();toast(no)}
   };
+  $('#nsave').onclick=()=>toFile('-筆記',notesFull({avg,focus}));
+  if($('#rvsave'))$('#rvsave').onclick=()=>toFile('-回頭看',reviewMd(gaps));
   $('#cp').onclick=()=>copyMd(notesBrief({avg,focus}),'已複製精簡筆記');
   $('#cpf').onclick=()=>copyMd(notesFull({avg,focus}),'已複製完整筆記');
   if($('#goon'))restart($('#goon'),goOn);
   if($('#more2'))$('#more2').onclick=toMore;
   restart($('#again'),start);
-  $('#new').onclick=()=>{S=blank();PDF=null;renderSetup()};   // the summary stays on the start screen
+  $('#new').onclick=()=>{S=blank();PDF=null;renderSetup()};   // the summary stays in the list of what has been read
 }

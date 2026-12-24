@@ -26,45 +26,36 @@ let mst;function milestone(m){const el=$('#ms');if(!el)return;el.textContent=m;e
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200)}
 
 /* ---------- SETUP ---------- */
-const ledeText=()=>`先選這次要讀多久,文章會切成讀得完的段落。每段先讀,再看著原文、用自己的話回答 Claude 的問題;看不懂可以隨時問 Claude。${S.grace?`開始寫就不能停,停 ${S.grace} 秒文字就清空(語音模式 ${Math.max(S.grace,VGRACE)} 秒),馬上再打 ${BACK_N} 個字才會回來。`:'停筆不會清空文字。'}只能往前,不能跳段。`;
+const ledeText=()=>`每段先讀,再看著原文、用自己的話回答 Claude 的問題。${S.grace?`開始寫就不能停:停 ${S.grace} 秒文字就清空,馬上再打 ${BACK_N} 個字才會回來。`:'停筆不會清空文字。'}`;
+// nothing read here yet: the start screen explains itself
+const isNew=()=>!LG.length&&!PK.length&&!loadSaved()&&!loadLast();
 function renderSetup(){
   S.phase='setup';viewing=false;mySync();pips();
   const saved=loadSaved(),last=loadLast();
   if(last&&!last.sid){last.sid=newId();keepNotes(last);try{localStorage.setItem(LAST,JSON.stringify(last))}catch{}}   // summary from before records existed
-  $('#main').innerHTML=`<div class="wrap narrow">
-  <h1>讀一段,講一段</h1>
-  <p class="lede" id="lede">${ledeText()}</p>
-  ${saved?`<div class="file"><b>上次讀到:${esc(saved.title||'未命名')}・第 ${saved.idx+1}/${saved.chunks.length} 段</b>${saved.file?.kind==='pdf'?`<button id="resume" class="go">繼續</button><button id="repdf">重新選 PDF 繼續</button><input id="fi2" type="file" accept=".pdf,application/pdf" hidden>`:'<button id="resume" class="go">繼續</button>'}<button id="drop" class="ghost">捨棄</button></div>`:''}
-  <div id="parked"></div>
+  $('#main').innerHTML=`<div class="wrap narrow home">
+  <div id="intro"><h1>讀一段,講一段</h1><p class="lede" id="lede">${ledeText()}</p></div>
+  ${saved?`<div class="file next"><p class="small">上次讀到第 ${saved.idx+1}/${saved.chunks.length} 段</p><b>${esc(saved.title||'未命名')}</b><div class="row">${saved.file?.kind==='pdf'?`<button id="resume" class="go">繼續</button><button id="repdf" hidden>重新選 PDF 繼續</button><input id="fi2" type="file" accept=".pdf,application/pdf" hidden>`:'<button id="resume" class="go">繼續</button>'}<button id="drop" class="ghost">捨棄</button></div></div>`:''}
   <div id="rvbox"></div>
+  <div id="queue"></div>
+  ${S.file?`<div class="file"><b>${esc(S.file.name)}</b><span class="small">${esc(S.file.info)}</span><button id="rmfile" class="ghost">移除</button></div>`
+   :`<textarea id="src" rows="2" spellcheck="false" aria-label="要讀的文章" placeholder="貼上文章或網頁內容,或選 PDF、PPTX、Markdown、HTML、TXT">${esc(S.text)}</textarea><p class="small hint" id="uh" aria-live="polite" hidden></p>`}
+  <div class="row actions tight"><button id="pick">選檔案</button>${S.file?'':'<button id="demo" class="ghost">放範例試試</button>'}<span class="small" id="busy"></span><input id="fi" type="file" multiple accept=".pdf,.pptx,.txt,.md,.markdown,.html,.htm,application/pdf" hidden></div>
+  <div id="secs"></div>
   <div class="seg" id="mseg" role="radiogroup" aria-label="這次讀多久">${MINS.map(m=>`<button role="radio" data-m="${m}" aria-checked="${S.mins===m}">${m} 分鐘</button>`).join('')}</div>
   <div class="seg" id="dseg" role="radiogroup" aria-label="閱讀深度">${Object.entries(DEPTH).map(([k,d])=>`<button role="radio" data-k="${k}" aria-checked="${S.depth===k}">${d.name}</button>`).join('')}</div>
   <p class="small" id="dds">${dsText()}</p>
-  <div id="queue"></div>
-  ${last?`<div class="file"><b>上次的總結:${esc(last.title||'未命名')}</b>${nextOpen(last)>=0?`<button id="olon">${goOnText(last)}</button>`:''}<button id="olast">打開總結</button><button id="dlast" class="ghost">刪除</button></div>`:''}
-  ${S.file?`<div class="file"><b>${esc(S.file.name)}</b><span class="small">${esc(S.file.info)}</span><button id="rmfile" class="ghost">移除</button></div>`
-   :`<textarea id="src" spellcheck="false" placeholder="貼上文章、網頁內容、Markdown 或 HTML,也可以把檔案拖進來。">${esc(S.text)}</textarea><p class="small hint" id="uh" aria-live="polite" hidden></p>`}
-  <div class="row actions tight"><button id="pick">選檔案</button>${S.file?'':'<button id="demo" class="ghost">放範例試試</button>'}<span class="small" id="busy">${FILE_KINDS}</span><input id="fi" type="file" multiple accept=".pdf,.pptx,.txt,.md,.markdown,.html,.htm,application/pdf" hidden></div>
-  <div id="secs"></div>
-  <label class="row chk nowrap"><input id="exo" type="checkbox" ${S.explain?'checked':''}> 每段附上 Claude 的解釋(Opus,簡明寫法)</label>
-  <label class="row chk nowrap"><input id="vo0" type="checkbox" ${S.voice?'checked':''}> 語音模式:用系統聽寫回答,自動校正術語</label>
-  <label class="row chk nowrap"><input id="bk0" type="checkbox" ${S.brk?'checked':''}> 每專心 20 分鐘,休息 60 秒(不離開頁面)</label>
-  <label class="row chk nowrap"><input id="gd0" type="checkbox" ${S.guard?'checked':''}> 看回饋時防掛機:太久沒動靜會提醒,再不動就扣專注度</label>
-  <div id="mybox"></div>
   <div class="row actions"><button id="start" class="go">開始閱讀</button><button id="keep">存到待讀</button><span id="est"></span></div>
   <p class="status" id="st"></p>
+  <div id="mybox"></div>
   <div id="logbox"></div>
   </div>`;
-  showMy();showLog();showReview();logLoad();showQueue();showParked();pLoad();idbClean();
+  showMy();showLog();showReview();logLoad();showQueue();pLoad();idbClean();
   const on=(id,ev,fn)=>{const el=$(id);if(el)el.addEventListener(ev,fn)};
   on('#src','input',e=>{S.text=e.target.value;S.prior=null;S.had=null;if(!S.text.trim()){S.title='';S.md=false;if(QL.find(x=>x.id===qid)?.kind!=='url')qid=null}updEst()});
   on('#src','paste',e=>takeClip(e,e.clipboardData));
   document.querySelectorAll('#mseg button').forEach(b=>b.onclick=()=>{S.mins=+b.dataset.m;document.querySelectorAll('#mseg button').forEach(x=>x.setAttribute('aria-checked',x===b));savePrefs();updEst();qTimes()});
   document.querySelectorAll('#dseg button').forEach(b=>b.onclick=()=>{S.depth=b.dataset.k;document.querySelectorAll('#dseg button').forEach(x=>x.setAttribute('aria-checked',x===b));$('#dds').textContent=dsText();savePrefs();updEst();qTimes()});
-  on('#exo','change',e=>{S.explain=e.target.checked;savePrefs();updEst()});
-  on('#bk0','change',e=>{S.brk=e.target.checked;savePrefs()});
-  on('#gd0','change',e=>{S.guard=e.target.checked;savePrefs()});
-  on('#vo0','change',e=>{S.voice=e.target.checked;savePrefs();if(S.voice)loadCC().catch(()=>{})});
   on('#pick','click',()=>$('#fi').click());
   on('#fi','change',e=>takeFiles(e.target.files));
   on('#keep','click',qKeep);
@@ -76,21 +67,13 @@ function renderSetup(){
   on('#rmfile','click',()=>{qid=null;S.prior=null;S.had=null;S.file=null;S.blocks=null;S.layout=null;PDF=null;renderSetup()});
   restart($('#start'),start);
   on('#resume','click',()=>{const o=loadSaved();if(!o){renderSetup();return}Object.assign(S,o);PDF=null;resume()});   // read again: another tab may have gone on since
+  if($('#repdf'))idbHas(saved.file.key).then(y=>{const b=$('#repdf');if(b)b.hidden=y});   // only when the stored file is gone
   on('#repdf','click',()=>$('#fi2').click());
   on('#fi2','change',async e=>{const f=e.target.files[0];if(!f)return;
     try{const doc=await openPdf(f);if(f.name!==saved.file.name)toast('檔名和上次不同,頁面圖可能對不上。');Object.assign(S,saved);S.file.key=pdfKey(f);PDF=doc;resume()}
     catch(err){console.error(err);toast('讀取檔案失敗:'+(err.message||err));busy('');idbClean()}
     finally{pdfOpening=null}});
   if(saved)confirmTap($('#drop'),'再按一次捨棄',()=>{try{localStorage.removeItem(KEY)}catch{};if(saved.sid)pDel(saved.sid);renderSetup();if(answered(saved))toast('已捨棄,寫過的回答留在「讀過的」')});
-  if(last){
-    if($('#olon'))restart($('#olon'),()=>{S=Object.assign(blank(),last);PDF=null;goOn()});
-    confirmTap($('#dlast'),'再按一次刪除',()=>{dropLast();renderSetup()});
-    on('#olast','click',async()=>{
-      viewing=true;S=Object.assign(blank(),last);PDF=null;
-      if(S.file?.kind==='pdf'){$('#main').innerHTML=`<div class="wrap narrow">${ui.wait('載入上次的 PDF…')}</div>`;await restorePdf()}
-      goDone();
-    });
-  }
   updEst();
 }
 const minText=s=>Math.max(1,Math.round(s/60));
@@ -133,7 +116,7 @@ function updStatus(){
   st.className='status';
   if(aiState==='wait'){st.textContent=now()>8000?'還在連線 Claude…沒有登入,或不是用受邀的帳號打開時,會連不上。':'連線 Claude 中…';b.disabled=true;return}
   if(aiState!=='on'){st.className='status bad';st.textContent=aiState==='dead'?'這個頁面沒有取得使用 Claude 的權限。重新整理頁面,在詢問時按允許。':window.claude?'連不上 Claude,所以不能出題和批改。請登入 Claude,並用受邀的帳號打開;從公開連結進來時用不了 Claude。':'這個頁面要在 Claude App 或 claude.ai 裡開啟,才能出題和批改。';b.disabled=true;return}
-  const first=!LG.length&&!loadSaved();
+  const first=isNew();
   st.textContent=(n&&useNow?`這次大約用 ${useText(useNow)}(估計,不含另外問 Claude),算在你自己的 Claude 額度裡。`:'出題和批改用的是你自己的 Claude 額度。')
     +(first?`第一次開始時會詢問是否允許。${n&&useNow>=2e5?`${S.depth==='skim'?'第一次用,建議先拿短一點的文章試':'第一次用,建議先選「略讀」或短一點的文章'};額度用完時寫好的回答會留著,之後可以接著讀。`:''}`:'');
   b.disabled=!n;
@@ -142,7 +125,6 @@ function updStatus(){
 /* ---------- file loading ---------- */
 const scriptP={};
 const loadScript=src=>scriptP[src]||(scriptP[src]=new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{delete scriptP[src];no(new Error('無法載入解析器'))};document.head.append(s)}));
-const FILE_KINDS='PDF、PPTX、Markdown、HTML、TXT';
 let lastFile=null, pdfSaved=Promise.resolve();   // the file on the start screen; the latest write of a PDF
 function busy(m){const b=$('#busy');if(b)b.textContent=m}
 async function textFile(f){
@@ -198,6 +180,7 @@ function prunePdfs(st,key,heads=[]){
 }
 // a discarded reading takes its PDF with it; runs each time the start screen is drawn
 async function idbClean(){try{await pdfSaved;const heads=await parkHeads(),db=await idb();await new Promise((ok,no)=>{const t=db.transaction('f','readwrite');prunePdfs(t.objectStore('f'),null,heads);t.oncomplete=ok;t.onerror=()=>no(t.error)});db.close()}catch(e){console.warn(e)}}
+async function idbHas(key='pdf'){try{const db=await idb();return await new Promise((ok,no)=>{const q=db.transaction('f').objectStore('f').count(key);q.onsuccess=()=>ok(q.result>0);q.onerror=()=>no(q.error)})}catch{return false}}
 async function idbGet(key='pdf'){try{const db=await idb();return await new Promise((ok,no)=>{const q=db.transaction('f').objectStore('f').get(key);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})}catch{return null}}
 async function openPdfData(buf){
   busy('載入 PDF 解析器…');

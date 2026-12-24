@@ -22,6 +22,8 @@ function rvNext(){
 }
 function showReview(){
   const box=$('#rvbox');if(!box)return;
+  // one card on top of the start screen: when it is taken, the review goes next to what has been read
+  if(loadSaved()||$('#queue .next'))$('#logbox').before(box);else $('#queue').before(box);
   const it=rvNext();
   if(!it||!it.wait&&rvToday()){box.innerHTML='';return}
   box.innerHTML=`<div class="file next"><p class="small">${it.wait?'複習・回答已經存好,還沒批改':`複習一題・${daysSince(it.at)} 天前讀過`}</p><b>${esc(it.title)}</b><span class="small qi">${it.wait?'':'不看原文,不計時,不影響其他分數'}</span><div class="row">${ui.button(it.wait?'接著批改':'開始複習',{id:'rvgo'})}${it.wait?'':ui.button('今天跳過',{id:'rvskip',kind:'ghost'})}</div></div>`;

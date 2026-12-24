@@ -40,7 +40,7 @@ async function qAddFiles(fs){
     try{c[await qAddFile(f)]++}catch(e){c.bad++;err=qErr(e)}
   }
   toast([c.added?`已存 ${c.added} 篇到待讀`:'',c.same?`${c.same} 篇已經在清單裡`:'',c.full?`${c.full} 篇沒存,${Q_FULL}`:'',c.bad?(err||`${c.bad} 個檔案不支援`):''].filter(Boolean).join(';'));
-  busy(FILE_KINDS);showQueue();qProbe();
+  busy('');showQueue();qProbe();
 }
 // saves what is on the start screen, then clears it
 async function qKeep(){
@@ -86,25 +86,30 @@ async function pdfTitle(doc){
 
 /* ---------- start screen ---------- */
 const qInfo=x=>x.kind==='url'?'只有連結,還沒有內容':x.err?'這個檔案打不開':`${D().name}・`+(x.kind==='text'?sitText(planSecs(x.u)):x.kind==='pptx'?'PPTX':x.pages?`PDF ${x.pages} 頁`:'PDF');
-const qActs=(x,top)=>`${x.kind==='url'?`<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">打開連結</a>${ui.button('貼上內容',{kind:'qp'})}`:ui.button('開始',{kind:top?'qo go':'qo'})}${top&&QL.length>1?ui.button('換一篇',{kind:'qn ghost'}):''}${ui.button('刪除',{kind:'qd ghost'})}`;
+const qActs=(x,top)=>`${x.kind==='url'?`<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">打開連結</a>${ui.button('貼上內容',{kind:'qp'})}`:ui.button('開始',{kind:top?'qo go':'qo'})}${top&&QL.length>1?ui.button('換一篇',{kind:'qn ghost'}):''}${ui.button('刪除',{kind:'qdel ghost'})}`;
+// one card on top: the reading in progress has its own; else the latest one put aside; else the next one to read. Everything else is folded
 function queueHTML(){
-  if(!QL.length)return '';
-  // a reading in progress comes first; then the whole list stays folded
-  const open=S.file||S.text?.trim()?QL.find(x=>x.id===qid):null,L=QL.filter(x=>x!==open);   // already open below
-  const top=loadSaved()?null:L.find(x=>x.kind!=='url'&&!x.err)||L[0],rest=QL.filter(x=>x!==top&&x!==open);
-  return (top?`<div class="file next" data-q="${esc(top.id)}"><p class="small">下一篇</p><b>${esc(top.title)}</b><span class="small qi">${esc(qInfo(top))}</span><div class="row">${qActs(top,true)}</div></div>`:'')
-    +(rest.length?`<details class="qrest"${qOpenAll?' open':''}><summary>${top?`還有 ${rest.length} 篇待讀`:`待讀 ${rest.length} 篇`}</summary>${rest.map(x=>`<div class="qrow" data-q="${esc(x.id)}"><b>${esc(x.title)}</b><span class="small qi">${esc(qInfo(x))}</span><div class="row">${qActs(x)}</div></div>`).join('')}</details>`:'');
+  const saved=!!loadSaved(),P=parkShown(),open=S.file||S.text?.trim()?QL.find(x=>x.id===qid):null,L=QL.filter(x=>x!==open);   // open: already below
+  const pt=saved?null:P[0],qt=saved||pt?null:L.find(x=>x.kind!=='url'&&!x.err)||L[0],pr=P.filter(x=>x!==pt),qr=L.filter(x=>x!==qt);
+  const card=(at,k,t,i,a)=>`<div class="file next" ${at}><p class="small">${k}</p><b>${esc(t)}</b><span class="small qi">${esc(i)}</span><div class="row">${a}</div></div>`;
+  const row=(at,t,i,a)=>`<div class="qrow" ${at}><b>${esc(t)}</b><span class="small qi">${esc(i)}</span><div class="row">${a}</div></div>`;
+  const h=t=>pr.length&&qr.length?`<h2>${t}</h2>`:'';
+  return (pt?card(`data-p="${esc(pt.sid)}"`,'讀到一半',pt.title,pInfo(pt),pActs(true)):'')
+    +(qt?card(`data-q="${esc(qt.id)}"`,'下一篇',qt.title,qInfo(qt),qActs(qt,true)):'')
+    +(pr.length||qr.length?`<details class="qrest"${qOpenAll?' open':''}><summary>${[pr.length?`其他讀到一半的 ${pr.length} 篇`:'',qr.length?qt?`還有 ${qr.length} 篇待讀`:`待讀 ${qr.length} 篇`:''].filter(Boolean).join('・')}</summary>
+      ${pr.length?h('讀到一半的')+pr.map(x=>row(`data-p="${esc(x.sid)}"`,x.title,pInfo(x),pActs())).join(''):''}${qr.length?h('待讀')+qr.map(x=>row(`data-q="${esc(x.id)}"`,x.title,qInfo(x),qActs(x))).join(''):''}</details>`:'');
 }
 let qOpenAll=false;
 function showQueue(){
   const el=$('#queue');if(!el)return;
   el.innerHTML=queueHTML();
   const d=el.querySelector('.qrest');if(d)d.ontoggle=()=>{qOpenAll=d.open};
+  bindParked(el);showReview();
   el.querySelectorAll('[data-q]').forEach(r=>{
     const x=QL.find(y=>y.id===r.dataset.q),on=(c,f)=>{const b=r.querySelector(c);if(b)f(b)};
     on('.qo',b=>{b.onclick=()=>{b.disabled=true;qOpen(x).finally(()=>{b.disabled=false})}});
     on('.qn',b=>{b.onclick=async()=>{x.ord=Math.max(...QL.map(y=>y.ord))+1;QL.sort((a,c)=>a.ord-c.ord);showQueue();$('#queue .qn')?.focus();try{await qPut(x)}catch(e){console.warn(e)}}});
-    on('.qd',b=>confirmTap(b,'再按一次刪除',async()=>{try{await qDel(x.id);showQueue()}catch(e){toast(qErr(e))}}));
+    on('.qdel',b=>confirmTap(b,'再按一次刪除',async()=>{try{await qDel(x.id);showQueue()}catch(e){toast(qErr(e))}}));
     on('.qp',b=>{b.onclick=()=>{S=blank();PDF=null;qid=x.id;renderSetup();const t=$('#src');t.placeholder='把這篇的內容貼在這裡。';t.focus();t.scrollIntoView({block:'center'})}});
   });
 }

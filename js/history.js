@@ -108,16 +108,25 @@ function answersHTML(rows){
 const LOG_FIRST=5;
 // readings in progress have their own boxes above, so they are left out here
 const logShown=()=>{const id=loadSaved()?.sid;return LG.filter(r=>r.id!==id&&!PK.some(x=>x.sid===r.id))};
-function logHTML(a){
+// the last summary can be opened again from its record
+async function openLast(){
+  const last=loadLast();if(!last)return;
+  viewing=true;S=Object.assign(blank(),last);PDF=null;
+  if(S.file?.kind==='pdf'){$('#main').innerHTML=`<div class="wrap narrow">${ui.wait('載入上次的 PDF…')}</div>`;await restorePdf()}
+  goDone();
+}
+function logHTML(a,last){
   if(!a.length)return '';
   return `<section class="log" id="log"><h2>讀過的 ${a.length} 份</h2>${rvStat(a)}${a.map((r,i)=>`<details data-i="${i}"${i>=LOG_FIRST?' hidden':''}><summary><span class="lt">${esc(r.title)}</span><span class="small">${esc(logLine(r))}</span></summary>
     <ol class="pts">${r.items.map(x=>`<li value="${+x.k+1}"><b>${+x.v} 分</b> ${esc(x.q)}${x.g?`<br><span class="small">缺口:${esc(x.g)}</span>`:''}</li>`).join('')}</ol><div class="la" hidden></div>
-    <div class="row actions tight">${ui.button('看我的回答',{kind:'lw',attrs:'hidden aria-expanded="false"'})}${ui.button('複製這份記錄',{kind:'lc'})}${ui.button('刪除',{kind:'ld ghost'})}</div><div class="lo"></div></details>`).join('')}
+    <div class="row actions tight">${r.id===last?.sid?(nextOpen(last)>=0?ui.button(goOnText(last),{id:'olon'}):'')+ui.button('打開總結',{id:'olast'}):''}${ui.button('看我的回答',{kind:'lw',attrs:'hidden aria-expanded="false"'})}${ui.button('複製這份記錄',{kind:'lc'})}${ui.button('刪除',{kind:'ld ghost'})}</div><div class="lo"></div></details>`).join('')}
     ${a.length>LOG_FIRST?ui.button(`看全部 ${a.length} 份`,{id:'lall',kind:'ghost'}):''}</section>`;
 }
 function showLog(){
   const box=$('#logbox');if(!box)return;
-  const a=logShown();box.innerHTML=logHTML(a);
+  const a=logShown(),last=loadLast();
+  if(last?.sid&&!a.some(r=>r.id===last.sid)&&loadSaved()?.sid!==last.sid)a.unshift({at:last.at||Date.now(),...logRec(last)});   // the record is not loaded yet, or could not be stored
+  box.innerHTML=logHTML(a,last);$('#intro').hidden=!isNew();
   box.querySelectorAll('details').forEach(d=>{
     const r=a[+d.dataset.i],$d=s=>d.querySelector(s);let rows=[];
     d.addEventListener('toggle',async()=>{
@@ -134,8 +143,10 @@ function showLog(){
     $d('.lc').onclick=async()=>{const md=logMd(r,rows);
       try{await navigator.clipboard.writeText(md);toast('已複製這份記錄')}
       catch{const t=document.createElement('textarea');t.readOnly=true;t.value=md;$d('.lo').replaceChildren(t);t.select();toast('請從下方框框手動複製')}};
-    confirmTap($d('.ld'),rowsLabel,()=>{logDel(r.id);showLog();showReview()});
+    confirmTap($d('.ld'),rowsLabel,()=>{if(r.id===loadLast()?.sid){dropLast();idbClean()}logDel(r.id);showLog();showReview()});
   });
+  if($('#olast'))$('#olast').onclick=openLast;
+  if($('#olon'))restart($('#olon'),()=>{S=Object.assign(blank(),loadLast());PDF=null;goOn()});
   const m=$('#lall');if(m)m.onclick=()=>{box.querySelectorAll('details').forEach(d=>{d.hidden=false});m.remove()};
 }
 const rowsLabel='連回答一起刪,再按一次';

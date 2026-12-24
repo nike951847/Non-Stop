@@ -7,7 +7,7 @@ async function ptx(mode,fn){
   finally{db.close()}
 }
 const parkHeads=()=>ptx('readonly',h=>h.getAll());
-async function pLoad(){try{PK=(await parkHeads()).sort((a,b)=>b.at-a.at);showParked();showLog()}catch(e){console.warn(e)}}
+async function pLoad(){try{PK=(await parkHeads()).sort((a,b)=>b.at-a.at);showQueue();showLog()}catch(e){console.warn(e)}}
 async function park(o){
   if(!o.sid)o.sid=newId();
   const h={sid:o.sid,title:o.title||'未命名',k:Math.min(o.idx+(['break','warm'].includes(o.phase)?2:1),o.chunks.length),n:o.chunks.length,at:o.at||Date.now(),depth:o.depth,pdf:o.file?.kind==='pdf'?o.file.key||'pdf':''},was=PK;
@@ -36,19 +36,18 @@ function restart(b,fn){
 async function unpark(sid){
   let o=null;
   try{o=await ptx('readonly',(p,b)=>b.get(sid))}catch(e){console.warn(e)}
-  if(!o){toast('找不到這份的進度,瀏覽器可能已經清掉了');await pDel(sid);showParked();return}
+  if(!o){toast('找不到這份的進度,瀏覽器可能已經清掉了');await pDel(sid);showQueue();return}
   try{await parkSaved()}catch(e){console.error(e);toast('瀏覽器空間不夠,換不過去。先捨棄或刪掉幾份再試');return}
   S=Object.assign(blank(),o);PDF=null;viewing=false;
   save();resume(o.at);
 }
 const parkShown=()=>{const id=loadSaved()?.sid;return PK.filter(x=>x.sid!==id)};
-function showParked(){
-  const el=$('#parked');if(!el)return;
-  const a=parkShown();
-  el.innerHTML=a.length?`<section class="parked"><h2>${loadSaved()?'其他讀到一半的':'讀到一半的'}</h2>${a.map(x=>`<div class="qrow" data-p="${esc(x.sid)}"><b>${esc(x.title)}</b><span class="small">${esc(`${DEPTH[x.depth]?.name||''}・第 ${x.k}/${x.n} 段・${logDay(x.at)}`)}</span><div class="row">${ui.button('繼續',{kind:'pgo'})}${ui.button('捨棄',{kind:'pdrop ghost'})}</div></div>`).join('')}</section>`:'';
+const pInfo=x=>`${DEPTH[x.depth]?.name||''}・第 ${x.k}/${x.n} 段・${logDay(x.at)}`;
+const pActs=top=>ui.button('繼續',{kind:top?'pgo go':'pgo'})+ui.button('捨棄',{kind:'pdrop ghost'});
+function bindParked(el){
   el.querySelectorAll('[data-p]').forEach(r=>{
     const id=r.dataset.p,go=r.querySelector('.pgo');
     go.onclick=async()=>{go.disabled=true;await unpark(id);go.disabled=false};
-    confirmTap(r.querySelector('.pdrop'),'再按一次捨棄',async()=>{await pDel(id);showParked();showLog();idbClean();if(LG.some(x=>x.id===id))toast('已捨棄,寫過的回答留在「讀過的」')});
+    confirmTap(r.querySelector('.pdrop'),'再按一次捨棄',async()=>{await pDel(id);showQueue();showLog();idbClean();if(LG.some(x=>x.id===id))toast('已捨棄,寫過的回答留在「讀過的」')});
   });
 }
