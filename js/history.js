@@ -113,7 +113,7 @@ async function openLast(){
   const last=loadLast();if(!last)return;
   viewing=true;S=Object.assign(blank(),last);PDF=null;
   if(S.file?.kind==='pdf'){$('#main').innerHTML=`<div class="wrap narrow">${ui.wait('載入上次的 PDF…')}</div>`;await restorePdf()}
-  goDone();
+  await packBack();goDone();
 }
 function logHTML(a,last){
   if(!a.length)return '';

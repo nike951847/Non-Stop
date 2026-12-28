@@ -28,13 +28,13 @@ function stroke(len){
 let placed=-1;             // chunk the view was last moved to; writing keeps whatever view reading ended with
 // i: chunk to point at on this page (left out in the full-page overlay)
 async function zoomPage(box,p,i=null){
-  const pg=await PDF.getPage(p),v1=pg.getViewport({scale:1});
+  const pg=p.pic?p:await PDF.getPage(p),nm=p.pic?'圖片':`第 ${p} 頁`,v1=pg.getViewport({scale:1});
   const areas=i==null?null:await locate(p,i).catch(e=>{console.error(e);return null}),home=areas&&viewOf(areas);
   const fresh=i!=null&&placed!==i&&S.idx===i;
   if(fresh){if(home)zoomAt.set(p,home);else if(S.chunks[i]?.pages?.length===1)zoomAt.delete(p);placed=i}
   if(!box.isConnected)return;
   const el=document.createElement('div');el.className='zpage';
-  el.innerHTML=`<div class="zbar"><span class="small">第 ${p} 頁・${home?'黃線旁是這一段':'雙指或點兩下放大'}</span>${home?'<button class="zh">這一段</button>':''}<button class="zr ghost" hidden>整頁</button><button class="zo" aria-label="縮小第 ${p} 頁">−</button><button class="zi" aria-label="放大第 ${p} 頁">＋</button></div><div class="zv"><div class="zl"><canvas></canvas></div></div>`;
+  el.innerHTML=`<div class="zbar"><span class="small">${p.pic?'':nm+'・'}${home?'黃線旁是這一段':'雙指或點兩下放大'}</span>${home?'<button class="zh">這一段</button>':''}<button class="zr ghost" hidden>${p.pic?'整張':'整頁'}</button><button class="zo" aria-label="縮小${nm}">−</button><button class="zi" aria-label="放大${nm}">＋</button></div><div class="zv"><div class="zl"><canvas></canvas></div></div>`;
   box.append(el);
   const fr=el.querySelector('.zv'),layer=el.querySelector('.zl'),base=el.querySelector('canvas'),q=s=>el.querySelector(s);
   fr.style.setProperty('--ar',v1.width/v1.height);

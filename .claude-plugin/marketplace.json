@@ -1,0 +1,12 @@
+{
+  "name": "non-stop",
+  "owner": { "name": "nike951847" },
+  "description": "Non-stop 的 Claude Code 工具",
+  "plugins": [
+    {
+      "name": "nonstop",
+      "source": "./tools/nonstop",
+      "description": "把網頁、Markdown 或 Claude 整理的教材連同圖片打包成 ZIP,拖進 Non-stop 就能讀"
+    }
+  ]
+}

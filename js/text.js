@@ -51,7 +51,7 @@ function makeChunks(blocks,target,count=units){
   return out.map(c=>c.segs.length?{t:c.t,pages:c.pages,segs:c.segs}:{t:c.t,pages:c.pages});
 }
 /* ---------- time first: the sitting decides how big the chunks are ---------- */
-const readSecs=c=>clamp(Math.round(units(c.t)/10)+10*(c.figs?.length||0),READ,180);
+const readSecs=c=>clamp(Math.round(units(c.t)/10)+10*(c.figs?.length||c.pics||0),READ,180);
 // answering, grading, feedback and the usual share of follow-ups, in seconds
 const askSecs=()=>{const d=D();return (d.early+d.write)/2+12+d.fu*(d.fuP??.6)*(d.fuWrite+d.reread+12)};
 const chunkEst=c=>readSecs(c)+askSecs();

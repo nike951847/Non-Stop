@@ -30,7 +30,7 @@ const WMULS=[1,1.5,2], GRACES=[GRACE,20,0], ASK_MAX=300;   // personal settings:
 const LANGS=[['zh-TW','繁體中文','繁體中文(台灣用語)'],['zh-CN','简体中文','简体中文'],['en','English','英文'],['ja','日本語','日文']];
 const MINS=[30,45,60];   // minutes for one sitting
 const SRC_MAX=9000;       // characters of a chunk that Claude reads
-const blank=()=>({phase:'setup',sid:'',depth:'normal',mins:60,sess:0,sel:null,scope:null,had:null,at:0,title:'',text:'',md:false,file:null,blocks:null,perPage:false,layout:null,chunks:[],verdict:null,recall:null,pending:null,prior:null,bg:null,work:0,brk:true,idx:0,res:[],wipes:0,saves:0,lapses:0,away:0,idle:0,guard:true,spent:0,chars:0,streak:0,best:0,cw:false,ms:'',chat:{},expl:{},explain:true,voice:false,ask:'',wmul:1,grace:GRACE,lang:'zh-TW',...prefs()});
+const blank=()=>({phase:'setup',sid:'',depth:'normal',mins:60,sess:0,sel:null,scope:null,had:null,at:0,title:'',text:'',md:false,pack:'',file:null,blocks:null,perPage:false,layout:null,chunks:[],verdict:null,recall:null,pending:null,prior:null,bg:null,work:0,brk:true,idx:0,res:[],wipes:0,saves:0,lapses:0,away:0,idle:0,guard:true,spent:0,chars:0,streak:0,best:0,cw:false,ms:'',chat:{},expl:{},explain:true,voice:false,ask:'',wmul:1,grace:GRACE,lang:'zh-TW',...prefs()});
 let S=blank();
 let PDF=null, T=null, W=null, qp={}, gradeCtl=null, quitArm=-1e9;
 // the chosen depth, with the reader's own writing time
@@ -147,10 +147,14 @@ const CROP_FIG_NOTE=`
 const CROP_TXT_NOTE=`
 
 另附本段文字在原文裡的裁切圖。本段公式多,抽出的文字裡公式可能缺符號或上下標錯位:公式以裁切圖為準。`;
-const imgNote=i=>{const c=S.chunks[i]||{};if(!cropMode(c))return IMG_NOTE;const pl=cropPlan(c);return (pl.figs.length?CROP_FIG_NOTE:'')+(pl.txt.length?CROP_TXT_NOTE:'')};
+const MD_NOTE=a=>`
+
+已附上本段的圖,依序對應文中的 ${a.map(n=>`[附圖 ${n}]`).join('、')}。這些圖算本段內容:出題、列要點、評分時都要一起考慮,可以拿圖出題,也要用它判斷學習者對圖的解釋對不對。學習者看不到「附圖 ${a[0]}」這種編號,提到圖時用原文的圖號或圖的內容來稱呼。`;
+const imgNote=i=>{const c=S.chunks[i]||{};if(c.md)return MD_NOTE(sentPics(c));if(!cropMode(c))return IMG_NOTE;const pl=cropPlan(c);return (pl.figs.length?CROP_FIG_NOTE:'')+(pl.txt.length?CROP_TXT_NOTE:'')};
 async function pageImages(i){
-  if(!IMG||!PDF)return null;
   const c=S.chunks[i];
+  if(c?.md){const b=(await Promise.all(sentPics(c).map(n=>picBlob(picAt(n))))).filter(Boolean);return b.length?b:null}
+  if(!IMG||!PDF)return null;
   if(c&&cropMode(c)){
     const pl=cropPlan(c),rs=[...pl.figs,...pl.txt].slice(0,Math.max(1,Math.min(6,IMG.maxCount||1)));
     if(!rs.length)return null;

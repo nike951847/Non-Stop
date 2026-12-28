@@ -1,5 +1,5 @@
 /* Non-stop · reading list: things to read later, kept in this browser. One is offered at a time; no dates, no reminders */
-const Q_MAX=10, Q_EXT=/\.(pdf|pptx|txt|md|markdown|x?html?)$/i;
+const Q_MAX=10, Q_EXT=/\.(pdf|pptx|txt|md|markdown|x?html?|zip)$/i;
 // list: what the start screen shows. body: the file or text itself, read only when it is opened
 let QL=[], qid=null;   // qid: the item now open on the start screen; it leaves the list when reading starts
 function qdb(){return new Promise((ok,no)=>{const r=indexedDB.open('feynman-queue',1);r.onupgradeneeded=()=>{r.result.createObjectStore('list',{keyPath:'id'});r.result.createObjectStore('body')};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
@@ -29,7 +29,7 @@ async function qAddFile(f){
   const r=await textFile(f);if(!r.text.trim())throw new Error('空白檔案');
   return qAddText(r);
 }
-const qAddText=r=>qAdd({kind:'text',title:(r.title||'').slice(0,120)||'未命名',u:mdUnits(r.text),sig:hashOf(r.text.trim())},{text:r.text,md:!!r.md});
+const qAddText=r=>qAdd({kind:'text',title:(r.title||'').slice(0,120)||'未命名',u:mdUnits(r.text),sig:hashOf(r.text.trim())},{text:r.text,md:!!r.md,...(r.imgs?.length?{imgs:r.imgs}:{})});
 const Q_FULL=`待讀最多 ${Q_MAX} 篇,先刪掉一篇再存`;
 const qErr=e=>{console.error(e);return e?.name==='QuotaExceededError'?'瀏覽器空間不夠,先刪掉幾篇再存':'沒有存成功:'+(e?.message||e)};
 async function qAddFiles(fs){
@@ -52,7 +52,7 @@ async function qKeep(){
       if(old)await qDel(old.id);   // a saved link gets its content
       if(S.file){if(!lastFile)throw new Error('請重新選一次檔案');r=await qAddFile(lastFile)}
       else if(url)r=await qAdd({kind:'url',title:url.replace(/^https?:\/\/(www\.)?/i,'').slice(0,120),url,sig:url});
-      else r=await qAddText({text:S.text,md:S.md,title:S.title||(S.md||isMd(S.text)?mdTitle(S.text):S.text.trim().split('\n')[0].slice(0,60))});
+      else r=await qAddText({text:S.text,md:S.md,imgs:packNow()?.rec.imgs,title:S.title||(S.md||isMd(S.text)?mdTitle(S.text):S.text.trim().split('\n')[0].slice(0,60))});
     }
     if(r==='full'){toast(Q_FULL);if(b)b.disabled=false;return}
     qid=null;S=blank();PDF=null;renderSetup();toast(r==='same'?'已經在待讀清單裡':'已存到待讀');qProbe();
@@ -123,7 +123,7 @@ async function qOpen(x){
     $('#main').innerHTML=`<div class="wrap narrow">${ui.wait('打開檔案…','busy')}</div>`;
     if(!await loadFile(new File([b.buf],b.name,{type:b.type||''}),true)){S=blank();renderSetup();return}
     if(x.pages&&x.title&&!S.layout?.meta?.title)S.title=x.title;
-  }else{S.text=b.text;S.md=b.md;S.title=x.title}
+  }else{S.text=b.text;S.md=b.md;S.title=x.title;usePack(b.text,b.imgs)}
   qid=x.id;
   // with sections to choose from, choose first; the item stays in the list until the reading starts
   if(S.depth!=='skim'&&sections()){chooseSecs();return}
@@ -131,11 +131,12 @@ async function qOpen(x){
   try{await parkSaved()}catch(e){console.error(e);renderSetup();return}   // the start button asks before anything is lost
   start();
 }
-// reading has started: the item leaves the list once its PDF is safely stored with the reading
+// reading has started: the item leaves the list once its PDF or pictures are safely stored with the reading
 async function qStarted(){
   const id=qid;qid=null;if(!id)return;
   try{
     if(S.file?.kind==='pdf'){const key=S.file.key;await pdfSaved;if(!(await idbGet(key)))return}
+    if(S.pack){const key=S.pack;await pdfSaved;if(!(await idbHas(key)))return}
     await qDel(id);
   }catch(e){console.warn(e)}
 }

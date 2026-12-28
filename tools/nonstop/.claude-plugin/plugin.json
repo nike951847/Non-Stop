@@ -1,0 +1,7 @@
+{
+  "name": "nonstop",
+  "version": "1.0.0",
+  "description": "把網頁、Markdown 或 Claude 整理的教材連同圖片打包成 ZIP,拖進 Non-stop 就能讀",
+  "author": { "name": "nike951847" },
+  "license": "MIT"
+}

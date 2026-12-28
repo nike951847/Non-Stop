@@ -74,4 +74,5 @@ function useOf(n){
   const d=D(),doc=docText();
   return n*(6e3+(S.explain?7500:0)+8e3*(1+d.fu*(d.fuP??.6)))+7e3+(doc.length>=4000&&n>=3?units(doc.slice(0,DOC_MAX))+2500:0);
 }
+const picUse=()=>1500*(2+(S.explain?1:0)+D().fu*(D().fuP??.6));   // one picture, sent with each of these calls
 const useText=t=>{const w=t/1e4;return `${w<10?Math.max(1,Math.round(w)):Math.round(w/5)*5} 萬 token`};

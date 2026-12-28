@@ -39,8 +39,8 @@ function renderSetup(){
   <div id="rvbox"></div>
   <div id="queue"></div>
   ${S.file?`<div class="file"><b>${esc(S.file.name)}</b><span class="small">${esc(S.file.info)}</span><button id="rmfile" class="ghost">移除</button></div>`
-   :`<textarea id="src" rows="2" spellcheck="false" aria-label="要讀的文章" placeholder="貼上文章或網頁內容,或選 PDF、PPTX、Markdown、HTML、TXT">${esc(S.text)}</textarea><p class="small hint" id="uh" aria-live="polite" hidden></p>`}
-  <div class="row actions tight"><button id="pick">選檔案</button>${S.file?'':'<button id="demo" class="ghost">放範例試試</button>'}<span class="small" id="busy"></span><input id="fi" type="file" multiple accept=".pdf,.pptx,.txt,.md,.markdown,.html,.htm,application/pdf" hidden></div>
+   :`<textarea id="src" rows="2" spellcheck="false" aria-label="要讀的文章" placeholder="貼上文章或網頁內容,或選 PDF、PPTX、Markdown、HTML、TXT、ZIP">${esc(S.text)}</textarea><p class="small hint" id="uh" aria-live="polite" hidden></p>`}
+  <div class="row actions tight"><button id="pick">選檔案</button>${S.file?'':'<button id="demo" class="ghost">放範例試試</button>'}<span class="small" id="busy"></span><input id="fi" type="file" multiple accept=".pdf,.pptx,.txt,.md,.markdown,.html,.htm,.zip,application/pdf" hidden></div>
   <div id="secs"></div>
   <div class="seg" id="mseg" role="radiogroup" aria-label="這次讀多久">${MINS.map(m=>`<button role="radio" data-m="${m}" aria-checked="${S.mins===m}">${m} 分鐘</button>`).join('')}</div>
   <div class="seg" id="dseg" role="radiogroup" aria-label="閱讀深度">${Object.entries(DEPTH).map(([k,d])=>`<button role="radio" data-k="${k}" aria-checked="${S.depth===k}">${d.name}</button>`).join('')}</div>
@@ -52,14 +52,14 @@ function renderSetup(){
   </div>`;
   showMy();showLog();showReview();logLoad();showQueue();pLoad();idbClean();
   const on=(id,ev,fn)=>{const el=$(id);if(el)el.addEventListener(ev,fn)};
-  on('#src','input',e=>{S.text=e.target.value;S.prior=null;S.had=null;if(!S.text.trim()){S.title='';S.md=false;if(QL.find(x=>x.id===qid)?.kind!=='url')qid=null}updEst()});
+  on('#src','input',e=>{S.text=e.target.value;S.prior=null;S.had=null;if(!S.text.trim()){S.title='';S.md=false;S.pack='';if(QL.find(x=>x.id===qid)?.kind!=='url')qid=null}updEst()});
   on('#src','paste',e=>takeClip(e,e.clipboardData));
   document.querySelectorAll('#mseg button').forEach(b=>b.onclick=()=>{S.mins=+b.dataset.m;document.querySelectorAll('#mseg button').forEach(x=>x.setAttribute('aria-checked',x===b));savePrefs();updEst();qTimes()});
   document.querySelectorAll('#dseg button').forEach(b=>b.onclick=()=>{S.depth=b.dataset.k;document.querySelectorAll('#dseg button').forEach(x=>x.setAttribute('aria-checked',x===b));$('#dds').textContent=dsText();savePrefs();updEst();qTimes()});
   on('#pick','click',()=>$('#fi').click());
   on('#fi','change',e=>takeFiles(e.target.files));
   on('#keep','click',qKeep);
-  on('#demo','click',()=>{qid=null;S.prior=null;S.had=null;S.md=false;S.text=SAMPLE;S.title='範例:公車為什麼常常一次來兩班';$('#src').value=SAMPLE;updEst()});
+  on('#demo','click',()=>{qid=null;S.prior=null;S.had=null;S.md=false;S.pack='';S.text=SAMPLE;S.title='範例:公車為什麼常常一次來兩班';$('#src').value=SAMPLE;updEst()});
   const m=$('#main');
   m.ondragover=e=>{e.preventDefault();$('#src')?.classList.add('over')};
   m.ondragleave=()=>$('#src')?.classList.remove('over');
@@ -74,7 +74,7 @@ function renderSetup(){
     catch(err){console.error(err);toast('讀取檔案失敗:'+(err.message||err));busy('');idbClean()}
     finally{pdfOpening=null}});
   if(saved)confirmTap($('#drop'),'再按一次捨棄',()=>{try{localStorage.removeItem(KEY)}catch{};if(saved.sid)pDel(saved.sid);renderSetup();if(answered(saved))toast('已捨棄,寫過的回答留在「讀過的」')});
-  updEst();
+  updEst();if(S.pack&&!packNow())packLoad().then(()=>updEst());
 }
 const minText=s=>Math.max(1,Math.round(s/60));
 // longer than one sitting: says so before the reading starts
@@ -106,8 +106,9 @@ function updEst(){
   const ch=url?[]:buildChunks(),n=ch.length;
   showSecs(url?null:sections());
   if($('#keep'))$('#keep').disabled=!(n||url);
-  el.textContent=n?`共 ${n} 段・${sitText(estOf(ch))}`:!url&&$('#secs')?.firstChild?'至少選一節':'';
-  useNow=n?useOf(n):0;updStatus();
+  const np=ch.reduce((s,c)=>s+(c.pics||0),0);
+  el.textContent=n?`共 ${n} 段・${sitText(estOf(ch))}${np?`・${np} 張圖`:''}`:!url&&$('#secs')?.firstChild?'至少選一節':'';
+  useNow=n?useOf(n)+ch.reduce((s,c)=>s+sentPics(c).length,0)*picUse():0;updStatus();
 }
 let useNow=0;   // tokens the text on the start screen will take, roughly
 function updStatus(){
@@ -128,23 +129,30 @@ const loadScript=src=>scriptP[src]||(scriptP[src]=new Promise((ok,no)=>{const s=
 let lastFile=null, pdfSaved=Promise.resolve();   // the file on the start screen; the latest write of a PDF
 function busy(m){const b=$('#busy');if(b)b.textContent=m}
 async function textFile(f){
-  const ext=f.name.split('.').pop().toLowerCase(),raw=await readText(f),name=f.name.replace(/\.[^.]+$/,''),web=/^x?html?$/.test(ext)||f.type==='text/html',r=web?htmlToMd(raw,true):null;
-  if(web&&!r.md.trim())throw new Error('這個 HTML 檔裡找不到內文');
-  const md=web||ext==='md'||ext==='markdown';
-  return {text:r?r.md:raw,md,title:r?r.title||name:(md&&mdTitle(raw))||name};
+  const ext=f.name.split('.').pop().toLowerCase();if(ext==='zip')return zipText(f);
+  const raw=await readText(f),name=f.name.replace(/\.[^.]+$/,''),web=/^x?html?$/.test(ext)||f.type==='text/html';
+  return textOf(raw,web,web||ext==='md'||ext==='markdown',name,dataBlob);
+}
+// pic(ref): the picture a reference in the text points to
+async function textOf(raw,web,md,name,pic){
+  if(!md)return{text:raw,md,title:name};
+  const r=await withPics(raw,web,pic);
+  if(web&&!r.text.trim())throw new Error('這個 HTML 檔裡找不到內文');
+  return{...r,md,title:(web?r.title:mdTitle(r.text))||name};
 }
 async function loadFile(f,quiet=false){
   const ext=(f.name.split('.').pop()||'').toLowerCase();
-  S.prior=null;S.had=null;qid=null;
+  S.prior=null;S.had=null;qid=null;let says='';
   try{
     if(ext==='pdf')await loadPdf(f);
     else if(ext==='pptx')await loadPptx(f);
-    else if(['txt','md','markdown','html','htm','xhtml'].includes(ext)||f.type.startsWith('text/')){
+    else if(['txt','md','markdown','html','htm','xhtml','zip'].includes(ext)||f.type.startsWith('text/')){
       const r=await textFile(f);
       S.text=r.text;S.md=r.md;S.title=r.title;S.file=null;S.blocks=null;S.layout=null;PDF=null;
+      usePack(r.text,r.imgs);says=packSays(r);
     }
-    else{toast('只支援 PDF、PPTX、Markdown、HTML、TXT');return}
-    lastFile=f;if(!quiet)renderSetup();
+    else{toast('只支援 PDF、PPTX、Markdown、HTML、TXT、ZIP');return}
+    lastFile=f;if(!quiet)renderSetup();if(says)toast(says);
     return true;
   }catch(e){console.error(e);toast('讀取檔案失敗:'+(e.message||e));busy('');idbClean()}
   finally{pdfOpening=null}
@@ -163,19 +171,19 @@ function typeIn(t){
 function takeClip(e,dt){
   const el=$('#src'),r=fromClip(dt.getData('text/html'),dt.getData('text/plain'));
   const all=!el.value.trim()||(el.selectionStart===0&&el.selectionEnd===el.value.length);
-  if(all){S.title='';S.md=false}
+  if(all){S.title='';S.md=false;S.pack=''}
   if(!r?.md)return false;
   e.preventDefault();if(all)S.title=r.title;
   typeIn(r.md);el.scrollTop=0;toast('已轉成 Markdown');return true;
 }
 function idb(){return new Promise((ok,no)=>{const r=indexedDB.open('feynman-read',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
-// one stored PDF per reading that may still need it: the one in progress, those put aside, the last summary, the one on screen, and the one being opened
+// one stored PDF or set of pictures per reading that may still need it: the one in progress, those put aside, the last summary, the one on screen, and the one being opened
 const pdfKey=f=>`${f.name}|${f.size}`;
 async function idbPut(v){try{const heads=await parkHeads().catch(()=>null),db=await idb();await new Promise((ok,no)=>{const t=db.transaction('f','readwrite');const st=t.objectStore('f'),key=pdfKey(v);st.put(v,key);
   if(heads)prunePdfs(st,key,heads);t.oncomplete=ok;t.onerror=()=>no(t.error)})}catch(e){console.warn(e)}}
 let pdfOpening=null;   // key of a PDF being read in; nothing else points at it yet
 function prunePdfs(st,key,heads=[]){
-  const keep=new Set([key,pdfOpening,...[...heads,...PK].map(x=>x.pdf),...[loadSaved(),loadLast(),S].filter(o=>o?.file?.kind==='pdf').map(o=>o.file.key||'pdf')]);
+  const keep=new Set([key,pdfOpening,...[...heads,...PK].map(x=>x.pdf),...[loadSaved(),loadLast(),S].filter(o=>o?.file?.kind==='pdf').map(o=>o.file.key||'pdf'),...[loadSaved(),loadLast(),S].map(o=>o?.pack)]);
   const ks=st.getAllKeys();ks.onsuccess=()=>ks.result.forEach(k=>{if(!keep.has(k))st.delete(k)});
 }
 // a discarded reading takes its PDF with it; runs each time the start screen is drawn

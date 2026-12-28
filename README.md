@@ -32,9 +32,32 @@
 | 顏色、字級、間距 | `css/tokens.css` |
 
 ## 支援的內容
-- 檔案:PDF、PPTX、Markdown、HTML、TXT。
+- 檔案:PDF、PPTX、Markdown、HTML、TXT,以及連圖片一起打包的 ZIP。
 - 貼上:文章、Markdown、從網頁複製的內容、HTML 原始碼。HTML 會先轉成 Markdown(`js/markdown.js`)。
 - 網址不能直接抓(平台不讓頁面連外),會提示改用複製或下載 PDF。
+
+## 連圖片一起讀
+平台不讓頁面載入其他網站的圖,所以圖要和文章放在同一個 ZIP。放進來之後,圖會顯示在原位、可以放大,Claude 出題、解釋和批改時也看得到。
+
+**用 Claude Code 打包**(需要 Python 3.8 以上和 curl)。先安裝一次:
+
+```
+/plugin install nonstop --marketplace nike951847/Non-Stop
+```
+
+之後每篇輸入一行,再把做好的 ZIP 拖進首頁:
+
+```
+/nonstop:pack https://example.com/article
+```
+
+- 網址、`.html` 和 `.md` 檔都可以。打包由 `tools/nonstop/skills/pack/pack.py` 完成,只換圖片位址,不改寫內文。沒有 Claude Code 也能直接用 Python 執行這個檔案。
+- 也可以請 Claude Code 把一個主題或專案整理成教材,再用同一個指令打包。
+- 要登入、付費,或要在瀏覽器裡才會顯示內容的網頁抓不到,請改存成 PDF。
+
+**其他 ZIP 也能讀**:一個 Markdown 或 HTML 檔加上圖片檔就可以,Notion 匯出的 ZIP、瀏覽器「另存完整網頁」後自己壓縮的 ZIP 都行。有好幾篇文章時,優先開 `article.md`,沒有就開最外層、最大的一篇。圖片內嵌在檔案裡的 Markdown(例如 Google 文件匯出的)不用打包。
+
+圖由 `js/pack.js` 處理:一篇最多 80 張,太大的先縮小,圖示略過,存在瀏覽器的 IndexedDB,和 PDF 用同一套清理規則。每段最多送 6 張給 Claude,每張大約讓那一段多用 5 千 token(估計)。
 
 ## 先定時間
 - 首頁先選這次讀 30、45 或 60 分鐘,`js/text.js` 的 `buildChunks()` 再決定段落多大。段落有上限(`DEPTH.max`),放不下就分次讀,時間到會在段落結束時停下來存檔。

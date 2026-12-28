@@ -12,17 +12,24 @@ function isMd(s){
 // raw HTML inside Markdown: tables are converted, images keep their description, other known tags go. Code is left alone
 const ATTR='(?:\\s+[\\w:-]+(?:\\s*=\\s*(?:"[^"]*"|\'[^\']*\'|[^\\s>]+))?)*\\s*/?';
 const KNOWN='p|div|span|center|details|summary|b|i|em|strong|sub|sup|u|s|small|kbd|mark|a|picture|source|figure|figcaption|section|article|h[1-6]|ul|ol|li|hr|font|table|thead|tbody|tr|t[dh]|video|iframe';
-const INMD=new RegExp(`(^ {0,3}(\`{3,}|~{3,})[^\\n]*\\n[\\s\\S]*?(?:^ {0,3}\\2[^\\n]*$|$(?![\\s\\S])))|((\`+)(?!\`)[\\s\\S]*?[^\`]\\4(?!\`))|<!--[\\s\\S]*?-->|<(?:script|style)${ATTR}>[\\s\\S]*?</(?:script|style)\\s*>|(<table${ATTR}>[\\s\\S]*?</table\\s*>)|(<img${ATTR}>)|(<h([1-6])${ATTR}>([\\s\\S]{0,2000}?)</h\\8\\s*>)|(\\[!\\[[^\\]\\n]*\\]\\([^)\\n]*\\)\\]\\([^)\\n]*\\))|</?(?:${KNOWN})${ATTR}>`,'gim');
+const MDCODE=`(^ {0,3}(\`{3,}|~{3,})[^\\n]*\\n[\\s\\S]*?(?:^ {0,3}\\2[^\\n]*$|$(?![\\s\\S])))|((\`+)(?!\`)[\\s\\S]*?[^\`]\\4(?!\`))`;   // fenced and inline code: four groups, must come first in a pattern
+const INMD=new RegExp(`${MDCODE}|<!--[\\s\\S]*?-->|<(?:script|style)${ATTR}>[\\s\\S]*?</(?:script|style)\\s*>|(<table${ATTR}>[\\s\\S]*?</table\\s*>)|(<img${ATTR}>)|(<h([1-6])${ATTR}>([\\s\\S]{0,2000}?)</h\\8\\s*>)|(\\[!\\[[^\\]\\n]*\\]\\([^)\\n]*\\)\\]\\([^)\\n]*\\))|</?(?:${KNOWN})${ATTR}>`,'gim');
 function mdPrep(s){
   s=String(s||'').replace(/\r\n?/g,'\n').replace(/^\uFEFF/,'').replace(/^---\n(?:[^\n]*\n)*?(?:---|\.\.\.)\n/,'');
-  s=s.replace(INMD,(m,f,_1,code,_2,table,img,h,_3,_4,badge)=>f||code?m:table||h?`\n\n${htmlToMd(table||h).md}\n\n`:img?imgMd(attrOf(img,'alt')):badge&&!/badge|shields\.io|\.svg/i.test(badge)?imgMd(badge.slice(3,badge.indexOf(']'))):'');
+  s=s.replace(INMD,(m,f,_1,code,_2,table,img,h,_3,_4,badge)=>f||code?m:table||h?`\n\n${htmlToMd(table||h).md}\n\n`:img?imgOf(n=>attrOf(img,n)):badge&&(/\(img:\d+\)/.test(badge)||!/badge|shields\.io|\.svg/i.test(badge))?imgMd(badge.slice(3,badge.indexOf(']')),badge.match(/\((img:\d+)\)/)?.[1]):'');
   const refs={};
   s=s.replace(/^ {0,3}\[([^\]^][^\]]*)\]:\s*<?(\S+?)>?(?:\s+["'(].*["')])?\s*$/gm,(m,k,u)=>{refs[k.toLowerCase()]=u;return ''});
   if(Object.keys(refs).length)s=s.replace(/\[([^\]\n]+)\]\[([^\]\n]*)\]/g,(m,t,k)=>{const u=refs[(k||t).toLowerCase()];return u?`[${t}](${u})`:m});
   return s;
 }
 const attrOf=(tag,n)=>{const m=tag.match(new RegExp(`\\s${n}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`,'i'));return m?(m[1]??m[2]):''};
-const imgMd=alt=>{alt=String(alt||'').replace(/[\[\]\n]+/g,' ').trim();return alt?`![${alt}]()`:''};
+// a picture keeps its address only when it is one of the pack (js/pack.js); others leave a note of what was there
+const imgMd=(alt,src)=>`![${String(alt||'').replace(/[\[\]\n]+/g,' ').trim()}](${/^img:\d+$/.test(src||'')?src:''})`;
+// an <img>: without a description it leaves a mark only when it is as large as a figure
+function imgOf(get){
+  const src=get('src')||'',alt=(get('alt')||'').trim().replace(/^refer to caption$/i,''),w=parseInt(get('width'),10),h=parseInt(get('height'),10);
+  return alt||/^img:/.test(src)||(w>=100||h>=100)&&!(w<60||h<60)&&!/avatar|icon|logo|emoji|badge|pixel|spacer/i.test(src)?imgMd(alt,src):'';
+}
 // kinds: h, p, code, math, table, quote, list, rule. t is the block's own source, so a chunk stays readable Markdown
 function mdBlocks(src){
   const L=String(src||'').split('\n'),out=[];let i=0;
@@ -84,9 +91,14 @@ const mdUnits=s=>units(String(s).replace(/\]\([^)\s]*\)/g,']').replace(/<https?:
 function mdSents(p){
   const out=[];let cur='';
   const open=s=>((s.match(/\*\*/g)||[]).length%2)||((s.match(/`/g)||[]).length%2)||((s.replace(/\\\$/g,'').match(/\$/g)||[]).length%2)||(s.match(/\[/g)||[]).length>(s.match(/\]/g)||[]).length;
-  for(const s of sents(p)){cur=cur?cur+(CJK.test(cur.slice(-1))||/[。!?;]$/.test(cur)?'':' ')+s:s;if(!open(cur)){out.push(cur);cur=''}}
+  for(const s of mdCut(p)){cur=cur?cur+(CJK.test(cur.slice(-1))||/[。!?;]$/.test(cur)?'':' ')+s:s;if(!open(cur)){out.push(cur);cur=''}}
   if(cur)out.push(cur);
-  return out.length>1?out:sents(p);
+  return out.length>1?out:mdCut(p);
+}
+// the mark of a picture is never cut: its "!" is not the end of a sentence
+function mdCut(p){
+  const K=[],s=p.replace(/!\[[^\]]*\]\([^)]*\)/g,m=>`\uE002${K.push(m)-1}\uE003`);
+  return sents(s).map(x=>x.replace(/\uE002(\d+)\uE003/g,(m,k)=>K[k]));
 }
 // tables and code too long for one chunk (or for what Claude reads) are cut between rows or lines; each table part repeats the header
 const PART_MAX=4000;
@@ -128,43 +140,57 @@ function mdChunks(text,target){
 }
 function mdRun(B,target){
   const list=[];
-  for(const b of B){
+  for(let i=0;i<B.length;i++){
+    const b=B[i];
+    // a picture stays with its caption
+    if(isPic(b)&&B[i+1]&&isCap(B[i+1])){list.push({t:b.t+'\n\n'+B[++i].t,p:null,whole:true,md:true});continue}
     if(b.k==='list'&&mdUnits(b.t)>target*.6)listItems(b).forEach(x=>list.push({t:x.src.join('\n').trimEnd(),p:null,whole:true}));
     else list.push(...mdParts(b,target));
   }
   const out=makeChunks(list,target,mdUnits);
   // a heading belongs to what follows it
   for(let i=0;i<out.length-1;i++){let m;while(m=out[i].t.match(/\n\n(#{1,6} [^\n]*)$/)){out[i].t=out[i].t.slice(0,m.index);out[i+1].t=m[1]+'\n\n'+out[i+1].t}}
-  return out.map(c=>({...c,md:true}));
+  return out.map(mdDone);
 }
+const isPic=b=>b.k==='p'&&/^(!\[[^\]]*\]\([^)]*\)\s*)+$/.test(b.t.trim());
+const isCap=b=>b.k==='p'&&/^[*_\s]*(fig(ure)?\b|圖|图|table\b|表)/i.test(b.t)&&b.t.length<900;
+const mdDone=c=>{const n=picIds(c.t).length;return{...c,md:true,...(n?{pics:n}:{})}};
 // papers in Markdown or HTML: same skeleton as for PDFs. Sections are the headings at the level of the introduction
 function mdSkim(B,target){
   const intro=B.find(b=>b.k==='h'&&secKind(mdPlain(b.body))==='intro');if(!intro)return null;
   // start at the abstract when it is marked, so title and authors stay out; the title is not a section
   const at=B.indexOf(intro),ab=B.findIndex((b,i)=>i<at&&/^(abstract|摘要)/i.test(mdPlain(b.body||b.t)));if(ab>0)B=B.slice(ab);
   let seen=false;
-  const X=B.map(b=>({...b,h:b.k==='h',name:b.k==='h'?mdPlain(b.body):'',top:b.k==='h'&&(seen=seen||b===intro,b.n===intro.n||(seen&&b.n<intro.n)),table:b.k==='table',aux:['table','code','math'].includes(b.k)||/^!\[[^\]]*\]\([^)]*\)$/.test(b.t.trim())}));
+  const X=B.map(b=>({...b,h:b.k==='h',name:b.k==='h'?mdPlain(b.body):'',top:b.k==='h'&&(seen=seen||b===intro,b.n===intro.n||(seen&&b.n<intro.n)),table:b.k==='table',aux:['table','code','math'].includes(b.k)||isPic(b)}));
   const pick=skimPick(X,target,mdUnits),out=pick&&skimStages(X,pick,target,mdUnits,b=>mdParts(b,target));
-  return out&&out.map(c=>({...c,md:true}));
+  if(!out)return null;
+  // figures the skeleton mentions, and one overview for the method, come along: at most two in a part
+  const F=B.flatMap((b,i)=>isPic(b)&&picIds(b.t).length&&B[i+1]&&isCap(B[i+1])?[{t:b.t+'\n\n'+B[i+1].t,cap:mdPlain(B[i+1].t)}]:[]),used=new Set();
+  const no=f=>f.cap.match(/^(?:fig(?:ure)?\.?|圖|图)\s*(\d+)/i)?.[1];
+  for(const c of out){
+    const m=[...c.t.matchAll(/(?:\bfig(?:ure)?s?\.?|圖|图)\s*(\d+)/gi)].map(x=>x[1]);let left=2-picIds(c.t).length;
+    for(const f of F)if(left>0&&!used.has(f)&&!c.t.includes(f.t)&&(m.includes(no(f))||c.stage==='method'&&/overview|flow|framework|architecture|pipeline|流程|架構/i.test(f.cap))){c.t+='\n\n'+f.t;used.add(f);left--}
+  }
+  return out.map(mdDone);
 }
-// what Claude reads: the words of a link without its address
-const LINKS=/(`+)(?!`)[\s\S]*?[^`]\1(?!`)|(?<!!)\[((?:\\.|[^\[\]\\])+)\]\(\s*<?(?:https?:|mailto:|[/#.])(?:[^\s()<>]|\([^\s()]*\))*>?(?:\s+["'][^)]*)?\)/gi;
-const noLinks=s=>String(s||'').replace(LINKS,(m,code,t)=>code?m:t);
+// what Claude reads: the words of a link without its address; a picture as [附圖 3:description], or [圖:description] when it is not here
+const LINKS=/(`+)(?!`)[\s\S]*?[^`]\1(?!`)|!\[([^\]]*)\]\(([^)]*)\)|(?<!!)\[((?:\\.|[^\[\]\\])+)\]\(\s*<?(?:https?:|mailto:|[/#.])(?:[^\s()<>]|\([^\s()]*\))*>?(?:\s+["'][^)]*)?\)/gi;
+const noLinks=s=>String(s||'').replace(LINKS,(m,code,alt,src,t)=>code?m:alt!=null?`[${picAt(src.slice(4))&&/^img:/.test(src)?`附圖 ${src.slice(4)}`:'圖'}${alt.trim()?':'+alt.trim():''}]`:t);
 const forAI=c=>c.md?noLinks(c.t):c.t;
 function mdTitle(s){const b=mdBlocks(mdPrep(s)),h=b.find(x=>x.k==='h'&&x.n===1)||b.find(x=>x.k==='h')||b[0];return h?mdPlain(h.body||h.t).slice(0,120):''}
 const mdPlain=s=>{const d=new DOMParser().parseFromString(mdInline(s.replace(/!\[([^\]]*)\]\([^)]*\)/g,'$1')),'text/html');return d.body.textContent.replace(/\s+/g,' ').trim()};
 
 /* ---------- blocks → page ---------- */
-const TOK=/(`+)([\s\S]*?[^`])\1(?!`)|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<![\\$])\$(?![\s$])((?:\\.|[^$\\])*?[^\s\\$]|[^\s\\$])\$(?!\d)|\\([!-\/:-@[-`{-~])|!\[([^\]]*)\]\([^)]*\)|\[((?:\\.|[^\[\]\\])+)\]\(\s*<?((?:[^\s()<>]|\([^\s()]*\))*)>?(?:\s+["'][^)]*)?\)|<(https?:\/\/[^\s>]+)>|<br\s*\/?>/gi;
+const TOK=/(`+)([\s\S]*?[^`])\1(?!`)|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<![\\$])\$(?![\s$])((?:\\.|[^$\\])*?[^\s\\$]|[^\s\\$])\$(?!\d)|\\([!-\/:-@[-`{-~])|!\[([^\]]*)\]\(([^)]*)\)|\[((?:\\.|[^\[\]\\])+)\]\(\s*<?((?:[^\s()<>]|\([^\s()]*\))*)>?(?:\s+["'][^)]*)?\)|<(https?:\/\/[^\s>]+)>|<br\s*\/?>/gi;
 const texHTML=(t,block)=>`<span class="tex${block?' block':''}">${esc(block?`\\[${t}\\]`:`\\(${t}\\)`)}</span>`;
 function mdInline(s,deep=0){
   const kept=[],keep=h=>`\uE000${kept.push(h)-1}\uE001`;
-  s=String(s??'').replace(/[\uE000\uE001]/g,'').replace(TOK,(m,_t,code,d1,d2,i1,i2,ch,alt,lt,url,auto)=>{
+  s=String(s??'').replace(/[\uE000\uE001]/g,'').replace(TOK,(m,_t,code,d1,d2,i1,i2,ch,alt,src,lt,url,auto)=>{
     if(code!=null)return keep(`<code>${esc(code.replace(/\n/g,' ').replace(/^ (.*\S.*) $/,'$1'))}</code>`);
     if(d1!=null||d2!=null)return keep(texHTML(d1??d2,true));
     if(i1!=null||i2!=null)return keep(texHTML(i1??i2,false));
     if(ch!=null)return keep(esc(ch));
-    if(alt!=null)return alt.trim()?keep(`<span class="mdimg">圖:${esc(alt)}</span>`):'';
+    if(alt!=null)return keep(picHTML(alt,src));
     if(lt!=null){const h=deep<3?mdInline(lt,deep+1):esc(lt);return keep(/^(https?:|mailto:)/i.test(url)?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${h}</a>`:h)}
     if(auto)return keep(`<a href="${esc(auto)}" target="_blank" rel="noopener noreferrer">${esc(auto)}</a>`);
     return keep('<br>');
@@ -233,7 +259,7 @@ function hInline(n){
   const tag=n.tagName.toUpperCase(),st=n.getAttribute('style')||'';
   if(tag==='SCRIPT'||tag==='SVG'||n.classList.contains('MathJax_Preview'))return '';
   if(tag==='BR')return '\n';
-  if(tag==='IMG')return n.getAttribute('aria-hidden')==='true'?'':imgMd(n.getAttribute('alt'));
+  if(tag==='IMG')return n.getAttribute('aria-hidden')==='true'?'':imgOf(k=>n.getAttribute(k));
   if(tag==='CODE'||tag==='KBD'||tag==='SAMP'||tag==='TT'){const t=n.textContent.replace(/\s+/g,' ').trim();if(!t)return '';const k='`'.repeat(Math.max(0,...(t.match(/`+/g)||[]).map(y=>y.length))+1);return k.length>1?`${k} ${t} ${k}`:k+t+k}
   const s=[...n.childNodes].map(hInline).join(H_BLOCK.has(tag)?' ':'');
   if(tag==='A'){const u=n.getAttribute('href')||'',t=s.trim();return /^https?:/i.test(u)&&t&&!/^[¶#§]$/.test(t)&&!t.includes('](')?s.replace(t,()=>`[${t}](${u.replace(/\s/g,'%20').replace(/\(/g,'%28').replace(/\)/g,'%29')})`):/^[¶#§]$/.test(t)?'':s}
@@ -281,10 +307,10 @@ function hBlocks(root,deep=0){
     if(tag==='DT'){const t=tidy(hInline(n)).replace(/\n/g,' ');add(t&&(t.includes('**')?t:`**${t}**`));continue}
     if(tag==='FIGURE'){
       const cap=n.querySelector('figcaption'),rest=[];
-      const im=[...n.querySelectorAll('img')].map(i=>imgMd(i.getAttribute('alt'))).filter(Boolean);
+      const im=[...n.querySelectorAll('img')].map(i=>imgOf(k=>k==='width'?'400':i.getAttribute(k))).filter(Boolean);
       n.querySelectorAll('figcaption,img,svg').forEach(e=>e!==cap&&e.remove());if(cap)cap.remove();
       rest.push(...hBlocks(n,deep+1));flush();
-      if(!rest.length&&!im.length)im.push('![圖]()');
+      if(!rest.length&&!im.length)im.push(imgMd());
       out.push(...rest,...im);if(cap)out.push(...hBlocks(cap,deep+1));continue;
     }
     if(tag==='HR'){flush();continue}
@@ -343,5 +369,5 @@ function urlHint(s){
   const pdf=a?`https://arxiv.org/pdf/${a[1]}`:/\.pdf([?#]|$)/i.test(u)?u:'';
   const link=x=>`<a href="${esc(x)}" target="_blank" rel="noopener noreferrer">${esc(x.length>70?x.slice(0,70)+'…':x)}</a>`;
   return pdf?`這個頁面不能直接打開網址。先下載 PDF,再拖進來:${link(pdf)}`
-    :`這個頁面不能直接打開網址。打開 ${link(u)},選取正文後複製,再貼到這裡,標題、清單和表格會保留。圖很多的網頁,請用瀏覽器「列印 → 存成 PDF」再拖進來。`;
+    :`這個頁面不能直接打開網址。打開 ${link(u)},選取正文後複製,再貼到這裡,標題、清單和表格會保留。要連圖一起讀,請用瀏覽器「列印 → 存成 PDF」,或用 Claude Code 打包成 ZIP,再拖進來。`;
 }

@@ -208,7 +208,7 @@ canvas.cc{width:var(--w)}
 .zm.draw svg{animation:mark 450ms ease-out}
 @keyframes mark{from{clip-path:inset(0 -20% 100% -20%)}to{clip-path:inset(0 -20% 0 -20%)}}
 .zpage .zl .zf{position:absolute;background:none;inset:0;z-index:1;pointer-events:none}
-.ov .zpage{max-width:1000px;margin-inline:auto}
+.ov .zpage{max-width:var(--pw,1000px);margin-inline:auto}
 
 /* overlays */
 .ov{position:fixed;inset:0;z-index:var(--z-overlay);contain:paint;background:var(--bg);padding:56px max(var(--s-4),3vw) var(--s-4);overflow:auto}
@@ -264,6 +264,9 @@ main{flex:1;overflow:auto;position:relative}
 .mdtable th,.mdtable td{text-align:left;vertical-align:top;padding:var(--s-2) var(--s-4) var(--s-2) 0;border-bottom:1px solid var(--line);max-width:36ch}
 .mdtable th{border-bottom-color:var(--mute)}
 .md a,.hint a{color:inherit;text-underline-offset:3px;overflow-wrap:anywhere}
+.mdpic{display:block;max-width:100%;min-height:0;margin:var(--s-2) 0;padding:0;border:0;border-radius:var(--r-1);background:var(--paper);overflow:hidden;cursor:zoom-in}
+.mdpic img{display:block;max-width:100%;max-height:70vh;width:auto;height:auto}
+.mdtable .mdpic img,.md li .mdpic img{max-height:240px}
 .mdimg{color:var(--mute);font-family:var(--font-sans);font-size:.85em}
 .tex.block{display:block;overflow-x:auto}
 .hint{margin:var(--s-2) 0 0}

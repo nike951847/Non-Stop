@@ -15,6 +15,7 @@ async function start(){
   if(!S.title)S.title=(S.text.trim().split('\n')[0]||'').slice(0,30);
   S.verdict=null;S.recall=null;S.pending=null;S.work=0;S.sess=0;S.idx=0;S.res=[];S.wipes=0;S.saves=0;S.lapses=0;S.away=0;S.idle=0;S.spent=0;S.chars=0;S.streak=0;S.best=0;S.cw=false;S.ms='';S.chat={};S.expl={};qp={};ep={};
   if(!S.file){S.blocks=null;S.layout=null}
+  if(S.file||!/\(img:\d/.test(S.text))S.pack='';
   if(S.bg?.key!==bgKey()){S.bg=null;bgP=null}
   ensureExpl(0);ensureQuestion(0).catch(()=>{}).then(()=>ensureBg());
   goRead(readSec(0));
@@ -30,6 +31,7 @@ async function resume(at=S.at){
     $('#main').innerHTML=`<div class="wrap narrow">${ui.wait('載入上次的 PDF…')}</div>`;
     if(!(await restorePdf()))toast('這個瀏覽器裡找不到上次的 PDF,頁面圖會缺。回首頁可以重新選擇同一份 PDF。');
   }
+  await packBack();
   const pd=pendingOf(S);
   if(pd&&S.res[pd.k]?.q){   // handed in before, not graded yet
     S.idx=pd.k;S.phase='grade';pips();

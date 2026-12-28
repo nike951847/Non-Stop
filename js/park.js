@@ -1,5 +1,5 @@
 /* Non-stop · readings put aside. localStorage holds the one reading in progress; when another one starts, it moves here (IndexedDB) and can be picked up again */
-let PK=[];   // heads, latest first: {sid,title,k chunk to go on with (from 1),n,at,depth,pdf key of its file}
+let PK=[];   // heads, latest first: {sid,title,k chunk to go on with (from 1),n,at,depth,pdf key of its file or its pictures}
 function pdb(){return new Promise((ok,no)=>{const r=indexedDB.open('feynman-park',1);r.onupgradeneeded=()=>{r.result.createObjectStore('head',{keyPath:'sid'});r.result.createObjectStore('body')};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function ptx(mode,fn){
   const db=await pdb();
@@ -10,7 +10,7 @@ const parkHeads=()=>ptx('readonly',h=>h.getAll());
 async function pLoad(){try{PK=(await parkHeads()).sort((a,b)=>b.at-a.at);showQueue();showLog()}catch(e){console.warn(e)}}
 async function park(o){
   if(!o.sid)o.sid=newId();
-  const h={sid:o.sid,title:o.title||'未命名',k:Math.min(o.idx+(['break','warm'].includes(o.phase)?2:1),o.chunks.length),n:o.chunks.length,at:o.at||Date.now(),depth:o.depth,pdf:o.file?.kind==='pdf'?o.file.key||'pdf':''},was=PK;
+  const h={sid:o.sid,title:o.title||'未命名',k:Math.min(o.idx+(['break','warm'].includes(o.phase)?2:1),o.chunks.length),n:o.chunks.length,at:o.at||Date.now(),depth:o.depth,pdf:o.file?.kind==='pdf'?o.file.key||'pdf':o.pack||''},was=PK;
   PK=[h,...PK.filter(x=>x.sid!==o.sid)];   // first, so its PDF is never cleaned up in between
   try{await ptx('readwrite',(p,b)=>{p.put(h);b.put(o,o.sid)})}catch(e){PK=was;throw e}
 }
