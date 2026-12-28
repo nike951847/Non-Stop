@@ -414,6 +414,12 @@ a.btn{display:inline-flex;align-items:center;min-height:var(--tap);border:1px so
 .my .seg{margin:0}
 .my textarea+.small,.my .seg+.small{margin-top:var(--s-2)}
 .my #mysum{font-weight:400}
+.how .fl{margin:var(--s-3) 0 var(--s-1);font-size:var(--t-sm);font-weight:700}
+.how a{color:inherit;text-underline-offset:3px}
+.cmd{display:flex;align-items:center;gap:var(--s-2)}
+.cmd code{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;font:var(--t-sm)/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--panel);border-radius:var(--r-1);padding:var(--s-2) var(--s-3);user-select:all}
+.cmd button{flex:none}
+.howgo{display:inline;min-height:0;padding:0;border:0;background:none;font-weight:inherit;text-decoration:underline;text-underline-offset:3px}
 .seg.n4{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media(max-width:620px){.seg.n4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .more summary{color:var(--mute);font-weight:700}

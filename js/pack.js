@@ -145,6 +145,27 @@ async function zipText(f){
 // one more line after loading, when there is something to say
 const packSays=r=>[r.imgs?.length?`讀進 ${r.imgs.length} 張圖`:'',r.lost?`${r.lost} 張圖找不到或打不開`:'',r.more?`ZIP 裡有 ${r.more+1} 篇,打開的是「${cut(r.title,24)}」`:''].filter(Boolean).join(';');
 
+/* ---------- start screen: how to make a ZIP ---------- */
+const PK_REPO='nike951847/Non-Stop', PK_CMDS=()=>[`/plugin install nonstop --marketplace ${PK_REPO}`,`/nonstop:pack ${soleUrl(S.text)||'文章網址'}`];
+let howOpen=false;
+function showHow(){
+  const el=$('#howbox');if(!el)return;
+  el.innerHTML=`<details class="secs how"${howOpen?' open':''}><summary>連圖片一起讀網頁</summary>
+   <p class="small">這個頁面不能載入其他網站的圖。電腦上有 Claude Code 的話,可以把文章和圖打包成一個 ZIP,再拖進來。</p>
+   ${['第一次先安裝','之後每篇輸入這一行'].map((t,i)=>`<p class="fl">${t}</p><div class="cmd"><code id="cmd${i}"></code>${ui.button('複製',{kind:'cmdc',attrs:`data-i="${i}" aria-label="複製:${t}"`})}</div>`).join('')}
+   <p class="small">做好的 ZIP 會在「下載」資料夾。需要 Python 3.8 以上。要登入或付費的網頁抓不到,請用瀏覽器「列印 → 存成 PDF」。<a href="https://github.com/${PK_REPO}#連圖片一起讀" target="_blank" rel="noopener noreferrer">詳細說明</a></p></details>`;
+  const d=el.firstChild;d.ontoggle=()=>{howOpen=d.open};
+  el.querySelectorAll('.cmdc').forEach(b=>b.onclick=async()=>{
+    const c=$('#cmd'+b.dataset.i);
+    try{await navigator.clipboard.writeText(c.textContent);toast('已複製,貼到 Claude Code 執行')}
+    catch{getSelection().selectAllChildren(c);toast('已選取這一行,請手動複製')}
+  });
+  howCmds();
+}
+// a link in the text box goes straight into the command
+function howCmds(){PK_CMDS().forEach((t,i)=>{const c=$('#cmd'+i);if(c)c.textContent=t})}
+function openHow(){howOpen=true;showHow();const s=$('#howbox summary');s.scrollIntoView({block:'center'});s.focus({preventScroll:true})}
+
 /* ---------- on the page ---------- */
 function picHTML(alt,dest){
   const n=dest.match(/^img:(\d+)$/)?.[1],p=n&&picAt(n);alt=alt.trim();

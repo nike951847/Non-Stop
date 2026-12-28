@@ -48,9 +48,10 @@ function renderSetup(){
   <div class="row actions"><button id="start" class="go">開始閱讀</button><button id="keep">存到待讀</button><span id="est"></span></div>
   <p class="status" id="st"></p>
   <div id="mybox"></div>
+  <div id="howbox"></div>
   <div id="logbox"></div>
   </div>`;
-  showMy();showLog();showReview();logLoad();showQueue();pLoad();idbClean();
+  showMy();showHow();showLog();showReview();logLoad();showQueue();pLoad();idbClean();
   const on=(id,ev,fn)=>{const el=$(id);if(el)el.addEventListener(ev,fn)};
   on('#src','input',e=>{S.text=e.target.value;S.prior=null;S.had=null;if(!S.text.trim()){S.title='';S.md=false;S.pack='';if(QL.find(x=>x.id===qid)?.kind!=='url')qid=null}updEst()});
   on('#src','paste',e=>takeClip(e,e.clipboardData));
@@ -102,7 +103,7 @@ function showSecs(L){
 }
 function updEst(){
   const el=$('#est');if(!el)return;
-  const uh=$('#uh'),url=S.file?'':urlHint(S.text);if(uh){uh.innerHTML=url;uh.hidden=!url}
+  const uh=$('#uh'),url=S.file?'':urlHint(S.text);if(uh){uh.innerHTML=url;uh.hidden=!url;const h=uh.querySelector('.howgo');if(h)h.onclick=openHow}howCmds();
   const ch=url?[]:buildChunks(),n=ch.length;
   showSecs(url?null:sections());
   if($('#keep'))$('#keep').disabled=!(n||url);

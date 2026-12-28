@@ -369,5 +369,5 @@ function urlHint(s){
   const pdf=a?`https://arxiv.org/pdf/${a[1]}`:/\.pdf([?#]|$)/i.test(u)?u:'';
   const link=x=>`<a href="${esc(x)}" target="_blank" rel="noopener noreferrer">${esc(x.length>70?x.slice(0,70)+'…':x)}</a>`;
   return pdf?`這個頁面不能直接打開網址。先下載 PDF,再拖進來:${link(pdf)}`
-    :`這個頁面不能直接打開網址。打開 ${link(u)},選取正文後複製,再貼到這裡,標題、清單和表格會保留。要連圖一起讀,請用瀏覽器「列印 → 存成 PDF」,或用 Claude Code 打包成 ZIP,再拖進來。`;
+    :`這個頁面不能直接打開網址。打開 ${link(u)},選取正文後複製,再貼到這裡,標題、清單和表格會保留。要連圖一起讀,請用瀏覽器「列印 → 存成 PDF」,或<button type="button" class="howgo">用 Claude Code 打包成 ZIP</button>,再拖進來。`;
 }

@@ -39,7 +39,7 @@
 ## 連圖片一起讀
 平台不讓頁面載入其他網站的圖,所以圖要和文章放在同一個 ZIP。放進來之後,圖會顯示在原位、可以放大,Claude 出題、解釋和批改時也看得到。
 
-**用 Claude Code 打包**(需要 Python 3.8 以上和 curl)。先安裝一次:
+**用 Claude Code 打包**(需要 Python 3.8 以上和 curl;首頁「連圖片一起讀網頁」裡也有這兩行)。先安裝一次:
 
 ```
 /plugin install nonstop --marketplace nike951847/Non-Stop
