@@ -45,6 +45,7 @@ function renderSetup(){
   <div class="seg" id="mseg" role="radiogroup" aria-label="這次讀多久">${MINS.map(m=>`<button role="radio" data-m="${m}" aria-checked="${S.mins===m}">${m} 分鐘</button>`).join('')}</div>
   <div class="seg" id="dseg" role="radiogroup" aria-label="閱讀深度">${Object.entries(DEPTH).map(([k,d])=>`<button role="radio" data-k="${k}" aria-checked="${S.depth===k}">${d.name}</button>`).join('')}</div>
   <p class="small" id="dds">${dsText()}</p>
+  <div id="exrow" hidden><label class="row chk nowrap"><input id="exo" type="checkbox"> 每段附上 Claude 的解釋</label><p class="small" id="exn"></p></div>
   <div class="row actions"><button id="start" class="go">開始閱讀</button><button id="keep">存到待讀</button><span id="est"></span></div>
   <p class="status" id="st"></p>
   <div id="mybox"></div>
@@ -53,13 +54,14 @@ function renderSetup(){
   </div>`;
   showMy();showHow();showLog();showReview();logLoad();showQueue();pLoad();idbClean();
   const on=(id,ev,fn)=>{const el=$(id);if(el)el.addEventListener(ev,fn)};
-  on('#src','input',e=>{S.text=e.target.value;S.prior=null;S.had=null;if(!S.text.trim()){S.title='';S.md=false;S.pack='';if(QL.find(x=>x.id===qid)?.kind!=='url')qid=null}updEst()});
+  on('#src','input',e=>{S.text=e.target.value;S.prior=null;S.had=null;if(!S.text.trim()){S.title='';S.md=false;S.pack='';S.exPick=null;if(QL.find(x=>x.id===qid)?.kind!=='url')qid=null}updEst()});
   on('#src','paste',e=>takeClip(e,e.clipboardData));
   document.querySelectorAll('#mseg button').forEach(b=>b.onclick=()=>{S.mins=+b.dataset.m;document.querySelectorAll('#mseg button').forEach(x=>x.setAttribute('aria-checked',x===b));savePrefs();updEst();qTimes()});
   document.querySelectorAll('#dseg button').forEach(b=>b.onclick=()=>{S.depth=b.dataset.k;document.querySelectorAll('#dseg button').forEach(x=>x.setAttribute('aria-checked',x===b));$('#dds').textContent=dsText();savePrefs();updEst();qTimes()});
   on('#pick','click',()=>$('#fi').click());
   on('#fi','change',e=>takeFiles(e.target.files));
   on('#keep','click',qKeep);
+  on('#exo','change',e=>{if(isOwn())S.exPick=e.target.checked;S.explain=e.target.checked;savePrefs();updEst();qTimes()});
   on('#demo','click',()=>{qid=null;S.prior=null;S.had=null;S.md=false;S.pack='';S.text=SAMPLE;S.title='範例:公車為什麼常常一次來兩班';$('#src').value=SAMPLE;updEst()});
   const m=$('#main');
   m.ondragover=e=>{e.preventDefault();$('#src')?.classList.add('over')};
@@ -103,10 +105,12 @@ function showSecs(L){
 }
 function updEst(){
   const el=$('#est');if(!el)return;
+  exSync();
   const uh=$('#uh'),url=S.file?'':urlHint(S.text);if(uh){uh.innerHTML=url;uh.hidden=!url;const h=uh.querySelector('.howgo');if(h)h.onclick=openHow}howCmds();
   const ch=url?[]:buildChunks(),n=ch.length;
   showSecs(url?null:sections());
   if($('#keep'))$('#keep').disabled=!(n||url);
+  $('#exrow').hidden=!n;$('#exo').checked=S.explain;$('#exn').textContent=S.explain?'':(isOwn()?'這篇本身就是 Claude 寫的解釋,所以先不附。':'')+'讀的時候,看不懂的段落可以單獨請 Claude 解釋。';
   const np=ch.reduce((s,c)=>s+(c.pics||0),0);
   el.textContent=n?`共 ${n} 段・${sitText(estOf(ch))}${np?`・${np} 張圖`:''}`:!url&&$('#secs')?.firstChild?'至少選一節':'';
   useNow=n?useOf(n)+ch.reduce((s,c)=>s+sentPics(c).length,0)*picUse():0;updStatus();
@@ -143,7 +147,7 @@ async function textOf(raw,web,md,name,pic){
 }
 async function loadFile(f,quiet=false){
   const ext=(f.name.split('.').pop()||'').toLowerCase();
-  S.prior=null;S.had=null;qid=null;let says='';
+  S.prior=null;S.had=null;S.exPick=null;qid=null;let says='';
   try{
     if(ext==='pdf')await loadPdf(f);
     else if(ext==='pptx')await loadPptx(f);

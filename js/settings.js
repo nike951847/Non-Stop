@@ -5,8 +5,8 @@ const MY_TAG='Non-stop 設定';
 const wmulName=v=>v===1?'標準':`${v} 倍`, graceName=v=>v?`${v} 秒`:'不清空', langOf=k=>LANGS.find(l=>l[0]===k)||LANGS[0];
 // seconds without typing before the text is wiped; 0 = never
 const graceNow=()=>S.grace?Math.max(S.grace,S.voice?VGRACE:0):0;
-// the settings as they are now also apply to a reading that was started before they were changed
-function mySync(){const p=prefs();MY.forEach(k=>{if(k in p)S[k]=p[k]})}
+// the settings as they are now also apply to a reading that was started before they were changed; explanations are chosen per reading
+function mySync(){const p=prefs();MY.forEach(k=>{if(k!=='explain'&&k in p)S[k]=p[k]})}
 
 /* ---------- what goes to Claude, at the end of each prompt ---------- */
 const OWN={q:'只用來決定題目的角度和舉例的題材。只考本段實際有的內容,題數、長度和格式照上面的規則',
@@ -19,9 +19,9 @@ function ownNote(kind){
 }
 
 /* ---------- start screen ---------- */
-const mySum=()=>[S.explain?'':'不附解釋',S.voice?'語音模式':'',S.brk?'':'不休息',S.guard?'':'不防掛機',S.ask?.trim()?'有給 Claude 的要求':'',S.wmul!==1?`作答時間 ${wmulName(S.wmul)}`:'',S.grace!==GRACE?(S.grace?`停 ${S.grace} 秒清空`:'不清空'):'',S.lang!=='zh-TW'?langOf(S.lang)[1]:''].filter(Boolean).join('、');
+const mySum=()=>[S.voice?'語音模式':'',S.brk?'':'不休息',S.guard?'':'不防掛機',S.ask?.trim()?'有給 Claude 的要求':'',S.wmul!==1?`作答時間 ${wmulName(S.wmul)}`:'',S.grace!==GRACE?(S.grace?`停 ${S.grace} 秒清空`:'不清空'):'',S.lang!=='zh-TW'?langOf(S.lang)[1]:''].filter(Boolean).join('、');
 const mySeg=(id,label,opts,v)=>`<p class="fl" id="${id}l">${label}</p><div class="seg${opts.length>3?' n4':''}" id="${id}" role="radiogroup" aria-labelledby="${id}l">${opts.map(([k,n])=>`<button role="radio" data-v="${k}" aria-checked="${k===v}">${n}</button>`).join('')}</div>`;
-const MY_CHK=[['exo','explain','每段附上 Claude 的解釋(Opus,簡明寫法)'],['vo0','voice','語音模式:用系統聽寫回答,自動校正術語'],['bk0','brk','每專心 20 分鐘,休息 60 秒(不離開頁面)'],['gd0','guard','看回饋時防掛機:太久沒動靜會提醒,再不動就扣專注度']];
+const MY_CHK=[['vo0','voice','語音模式:用系統聽寫回答,自動校正術語'],['bk0','brk','每專心 20 分鐘,休息 60 秒(不離開頁面)'],['gd0','guard','看回饋時防掛機:太久沒動靜會提醒,再不動就扣專注度']];
 let myOpen=false;
 function showMy(){
   const el=$('#mybox');if(!el)return;

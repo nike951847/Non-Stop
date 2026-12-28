@@ -63,11 +63,17 @@ ${prev?'前面段落:\n'+prev+'\n\n':''}本段原文:
 ${forAI(c).slice(0,SRC_MAX)||NOTEXT}
 """${ownNote('tell')}`;
 }
-function exHTML(open=true){return (S.explain?`<details class="ex"${open?' open':''}>`+'<summary>Claude 的解釋</summary><div id="ex" class="ext"></div></details>':'')}
+// written by Claude to explain something (front matter "explained: true"): explaining it again adds little, so that starts switched off
+const isOwn=()=>!S.file&&/^\uFEFF?---\n(?:(?!---|\.\.\.)[^\n]*\n)*?explained:\s*true\s*\n/.test(S.text||'');
+const exPref=()=>prefs().explain??true;
+const exSync=()=>{S.explain=isOwn()?S.exPick??false:exPref()};
+// always there; without explanations it starts closed, and opening it asks for this chunk alone
+function exHTML(open=true){return `<details class="ex"${open?' open':''}><summary>${S.explain||S.expl?.[S.idx]?'Claude 的解釋':'請 Claude 解釋這段'}</summary><div id="ex" class="ext"></div></details>`}
+document.addEventListener('toggle',e=>{const d=e.target;if(d.open&&d.matches?.('.ex')&&!S.expl?.[S.idx]){d.firstChild.textContent='Claude 的解釋';ensureExpl(S.idx,true)}},true);
 function showEx(i){
   const el=$('#ex');if(!el||S.idx!==i)return;
   const e=S.expl?.[i];
-  if(e?.err&&!e.text){el.innerHTML='<p class="small" id="exe"></p><button id="exr">重試</button>';$('#exe').textContent=e.err;$('#exr').onclick=()=>{delete S.expl[i];ensureExpl(i)};return}
+  if(e?.err&&!e.text){el.innerHTML='<p class="small" id="exe"></p><button id="exr">重試</button>';$('#exe').textContent=e.err;$('#exr').onclick=()=>{delete S.expl[i];ensureExpl(i,true)};return}
   if(S.res[i]?.skip){el.textContent='這段不出題,也不解釋。';return}
   const p=splitSvg(e?.text||'');
   el.textContent=p.text||(p.svg||p.pending?'':'Claude 正在寫這段的解釋…');
@@ -140,11 +146,12 @@ function bigSvg(html){
   o.onclick=e=>{if(e.target===o||e.target.id==='ovx')o.remove()};
   document.body.append(o);$('#ovx').focus();
 }
-function ensureExpl(i){
-  if(!S.explain||i>=S.chunks.length||ep[i]||S.expl?.[i])return;
+// asked: for this chunk, even when explanations are off
+function ensureExpl(i,asked=false){
+  if(!(S.explain||asked)||i>=S.chunks.length||ep[i]||S.expl?.[i])return;
   const mine=mineOf(),E=ep;
   ep[i]=(async()=>{
-    if(S.res[i]?.skip||!S.explain){delete ep[i];showEx(i);return}
+    if(S.res[i]?.skip||!(S.explain||asked)){delete ep[i];showEx(i);return}
     const rec=(S.expl||(S.expl={}))[i]={text:''};
     showEx(i);
     const ctl=exCtl[i]=new AbortController();

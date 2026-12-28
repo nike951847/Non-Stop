@@ -7,7 +7,7 @@ function errBox(where,e,retry,kept=false){
   $('#bail').onclick=goDone;
 }
 async function start(){
-  viewing=false;S.sid=newId();
+  viewing=false;S.sid=newId();exSync();
   S.chunks=buildChunks();if(!S.chunks.length)return;
   S.scope=scopeOf();
   qStarted();
@@ -78,8 +78,8 @@ function goRead(sec){
    <div id="eb"></div>
    ${visual(c)
      ?`<div class="reader ${S.explain?'two':''} ${slideMode(c)?'wide':''}"><div>${S.idx===0&&S.layout?.meta?'<section class="meta"><p class="small">論文資訊(不出題)</p><div id="mc"></div></section>':''}${srcBlock(c)}</div>${side?`<div>${exHTML()}${askHTML()}</div>`:''}</div>`
-     :`<div class="reader ${two?'two':''}"><p class="rtext" id="tx"></p>${two?'<div class="pages" id="pg"></div>':''}</div>${exHTML()}`}
-   ${side?'':askHTML()}
+     :`<div class="reader ${two?'two':''}"><p class="rtext" id="tx"></p>${two?'<div class="pages" id="pg"></div>':''}</div>${exHTML(S.explain)}`}
+   ${side?'':(visual(c)?exHTML(false):'')+askHTML()}
   </div>`;
   fillSrc(c);if(S.idx===0)renderMeta();
   ensureExpl(S.idx);if(S.expl?.[S.idx]&&!ep[S.idx])ensureExpl(S.idx+1);showEx(S.idx);
